@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Раскладка термопанелей</title>
+    <meta
+      name="description"
+      content="Раскладка термопанелей 1000×600 мм по стенам: сдвиг листов, подрезка и заказ с запасом 5%."
+    />
+    <meta name="theme-color" content="#e6e6e6" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="top">
+        <p class="eyebrow"><a href="../">К версии 1</a></p>
+        <h1>Раскладка термопанелей</h1>
+        <p class="lead">
+          Панель 1000×600 мм целиком, красная линия — край стены. Шаг 875 мм, ряд 600 мм, нечётный
+          ряд сдвинут на 500 мм. Подрезанная панель входит в заказ целиком.
+        </p>
+      </header>
+
+      <section id="summary" class="summary" aria-label="Итого по всем стенам"></section>
+      <p id="hint" class="hint"></p>
+
+      <div id="walls"></div>
+      <details class="more">
+        <summary>Как устроены чертёж и смещение</summary>
+        <p id="period"></p>
+        <ul class="legend">
+          <li><i class="swatch panel"></i> Панель целиком</li>
+          <li><i class="swatch wall"></i> Граница стены</li>
+          <li><i class="swatch dim"></i> Сколько срезать, мм</li>
+          <li><i class="swatch axis"></i> Деления по краю — метры</li>
+        </ul>
+      </details>
+      <p class="actions">
+        <button type="button" id="add">Добавить стену</button>
+      </p>
+    </div>
+    <noscript>Чтобы посчитать раскладку, включите JavaScript.</noscript>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
