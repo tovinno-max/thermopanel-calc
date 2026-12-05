@@ -301,6 +301,11 @@ h1 {
   flex: none;
 }
 
+[data-view='zoom-in'] .btn-label,
+[data-view='zoom-out'] .btn-label {
+  display: none;
+}
+
 .nudge button {
   width: 44px;
   padding: 0;
