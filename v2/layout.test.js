@@ -97,6 +97,27 @@ test('a cut panel is still one panel, and every flag matches the rectangle', () 
   }
 });
 
+test('a 10×2.8 m wall cuts the top row by 200 mm and the bottom stays flush', () => {
+  const result = wall(10, 2.8);
+  expectTop(result);
+});
+
+function expectTop(result) {
+  assert.equal(result.offsetY, 0);
+  const tops = result.panels.filter((panel) => panel.cutTop > 0);
+  const bottoms = result.panels.filter((panel) => panel.cutBottom > 0);
+  assert.ok(tops.length > 0);
+  assert.ok(tops.every((panel) => panel.cutTop === 200 && panel.remainH === 400));
+  assert.equal(bottoms.length, 0);
+}
+
+test('shifting the 10×2.8 m wall up by 200 mm cuts both the top and the bottom', () => {
+  const result = wall(10, 2.8, 0, 200);
+  assert.equal(result.offsetY, 200);
+  assert.ok(result.panels.some((panel) => panel.cutTop === 400 && panel.remainH === 200));
+  assert.ok(result.panels.some((panel) => panel.cutBottom === 400 && panel.remainH === 200));
+});
+
 test('shifting 140 mm horizontally adds the new left offcut on even rows', () => {
   const result = wall(10, 3, 140, 0);
   assert.equal(result.offsetX, 140);

@@ -37,7 +37,7 @@ let gesture = null;
 const xBounds = offsetBounds(PERIOD_X_MM);
 const yBounds = offsetBounds(PERIOD_Y_MM);
 hintEl.textContent =
-  'Один палец или мышь двигает листы, стена стоит. Два пальца — масштаб и сдвиг картинки. Стрелки сдвигают на выбранный шаг.';
+  '1 палец или мышь — листы. 2 пальца — масштаб и сдвиг вида. Стрелки сдвигают на выбранный шаг.';
 periodEl.textContent =
   `Смещение округляется до миллиметра и укладывается в период раскладки: по горизонтали ${xBounds.min}…${xBounds.max} мм ` +
   `(период ${PERIOD_X_MM} мм), по вертикали ${yBounds.min}…${yBounds.max} мм (период ${PERIOD_Y_MM} мм, два ряда). ` +
@@ -233,10 +233,13 @@ function wallCard(wall) {
   svg.setAttribute('role', 'img');
   svg.tabIndex = 0;
   wrap.append(svg);
-  const gestureNote = document.createElement('p');
-  gestureNote.className = 'gesture';
-  gestureNote.textContent = '1 палец — листы, 2 пальца — масштаб и сдвиг вида';
-  tools.append(stepControl(wall), nudgeControl(wall), viewControl(wall, article, svg), gestureNote);
+  const arrows = document.createElement('div');
+  arrows.className = 'tool-row arrows-row';
+  arrows.append(nudgeControl(wall));
+  const actions = document.createElement('div');
+  actions.className = 'tool-row actions-row';
+  actions.append(stepControl(wall), resetButton(wall), viewControl(wall, article, svg));
+  tools.append(arrows, actions);
   bindDrag(svg, wall);
 
   const warn = document.createElement('p');
@@ -297,7 +300,8 @@ function stepControl(wall) {
         saveNow();
       }
     });
-    label.append(input, document.createTextNode(`${step} мм`));
+    label.append(input, document.createTextNode(String(step)));
+    label.setAttribute('aria-label', `Шаг ${step} мм`);
     field.append(label);
   }
   return field;
@@ -316,19 +320,22 @@ function nudgeControl(wall) {
       ['up', '↑', 0, 1],
     ], 'oy', '↕'),
   );
+  return box;
+}
+
+function resetButton(wall) {
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.className = 'text-btn';
   reset.dataset.reset = '1';
-  reset.textContent = 'Сбросить';
+  reset.textContent = 'Сброс';
   reset.addEventListener('click', () => {
     wall.offsetX = 0;
     wall.offsetY = 0;
     refresh();
     saveNow();
   });
-  box.append(reset);
-  return box;
+  return reset;
 }
 
 function nudgeRow(wall, buttons, counterName, caption) {
@@ -411,8 +418,14 @@ function toggleFull(article, wall) {
     button.textContent = open ? 'Закрыть' : 'Экран';
     button.setAttribute('aria-label', open ? 'Закрыть полный экран' : 'Открыть чертёж на весь экран');
   }
-  window.requestAnimationFrame(() => refresh());
-  if (open) wall.view = wall.view || {};
+  if (open) {
+    ensureView(wall);
+    wall.view.forceFit = true;
+    wall.view.userZoom = true;
+  }
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => refresh());
+  });
 }
 
 function bindDrag(svg, wall) {
@@ -635,9 +648,11 @@ function sizeCanvas(wrap) {
     wrap.style.height = `${Math.round(Math.max(420, Math.min(width * 0.42, 560)))}px`;
     return;
   }
+  const tools = wrap.parentElement?.querySelector('.tools');
+  const toolsH = tools ? tools.offsetHeight : 96;
   const top = wrap.getBoundingClientRect().top;
-  const available = window.innerHeight - Math.max(0, top) - 20;
-  wrap.style.height = `${Math.round(Math.max(300, Math.min(available, 640)))}px`;
+  const available = window.innerHeight - Math.max(0, top) - toolsH - 12;
+  wrap.style.height = `${Math.round(Math.max(200, available))}px`;
 }
 
 function fillStats(article, data) {
@@ -794,8 +809,8 @@ function measureText(line, fontPx) {
 
 function frameView(wall, widthMm, heightMm, cssW, cssH, narrow) {
   const view = ensureView(wall);
-  const contentW = widthMm + PANEL_W_MM * 2 + 700;
-  const contentH = heightMm + PANEL_H_MM * 2 + 500;
+  const contentW = widthMm + PANEL_W_MM * 2;
+  const contentH = heightMm + PANEL_H_MM * 2;
   const fit = Math.max(contentW / cssW, contentH / cssH);
   view.fit = fit;
   if (view.forceFit) {
