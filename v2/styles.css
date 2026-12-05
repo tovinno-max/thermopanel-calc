@@ -46,9 +46,11 @@ input:focus-visible,
   padding: 16px 12px 40px;
 }
 
-.eyebrow { margin: 0 0 6px; font-size: 0.85rem; }
+.eyebrow { margin: 0 0 4px; font-size: 0.78rem; font-weight: 500; }
 
-.eyebrow a { color: var(--dim); }
+.eyebrow a { color: var(--dim); text-decoration: none; }
+
+.eyebrow a:hover { text-decoration: underline; }
 
 h1 {
   margin: 0;
