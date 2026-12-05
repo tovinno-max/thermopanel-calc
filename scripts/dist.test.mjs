@@ -23,13 +23,29 @@ test('the calculator uses relative paths and can be copied as a folder', () => {
   assert.ok(existsSync('dist/OFL.txt'));
 });
 
-test('old /v2/ and /test/ addresses redirect to the folder root', () => {
-  for (const folder of ['v2', 'test']) {
-    const html = readFileSync(`dist/${folder}/index.html`, 'utf8');
-    assert.match(html, /url=\.\.\//);
-    assert.match(html, /href="\.\.\/"/);
-    assert.doesNotMatch(html, /\/thermopanel-calc\//);
-  }
+test('old /v2/ still redirects to the folder root', () => {
+  const html = readFileSync('dist/v2/index.html', 'utf8');
+  assert.match(html, /url=\.\.\//);
+  assert.match(html, /href="\.\.\/"/);
+  assert.doesNotMatch(html, /\/thermopanel-calc\//);
+});
+
+test('the trial page is a separate build with inside dimensions and the PDF fix', () => {
+  const html = readFileSync('dist/test/index.html', 'utf8');
+  const app = readFileSync('dist/test/app.js', 'utf8');
+  const labels = readFileSync('dist/test/labels.js', 'utf8');
+  assert.match(html, /href="\.\/styles\.css"/);
+  assert.match(html, /src="\.\/app\.js"/);
+  assert.match(html, /href="\.\.\/v1\/"/);
+  assert.doesNotMatch(html, /url=\.\.\//);
+  assert.doesNotMatch(app, /String\(panel\.cutLeft\)/);
+  assert.match(app, /drawInsideDimension/);
+  assert.match(app, /import\('\.\/pdf\.js'\)/);
+  assert.match(app, /thermopanel-calc-v2/);
+  assert.match(labels, /from '\.\/layout\.js'/);
+  assert.match(labels, /tooth tip/);
+  assert.ok(statSync('dist/test/pdf.js').size > 20_000);
+  assert.notDeepEqual(readFileSync('dist/test/app.js'), readFileSync('dist/app.js'));
 });
 
 test('the v1 archive build is still the previous calculator', () => {
