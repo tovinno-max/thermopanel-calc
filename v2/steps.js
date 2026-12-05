@@ -1,4 +1,4 @@
-/** Shift steps on the /test/ page. 20 mm is no longer offered. */
+/** Shift steps offered in the calculator. 20 mm is no longer offered. */
 export const SHIFT_STEPS = [1, 5, 10];
 export const DEFAULT_SHIFT_STEP = 10;
 

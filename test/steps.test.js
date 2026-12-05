@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_SHIFT_STEP, SHIFT_STEPS, normalizeShiftStep } from './steps.mjs';
+import { DEFAULT_SHIFT_STEP, SHIFT_STEPS, normalizeShiftStep } from '../v2/steps.js';
 
 test('the shift step is 1, 5 or 10 mm and defaults to 10', () => {
   assert.deepEqual(SHIFT_STEPS, [1, 5, 10]);

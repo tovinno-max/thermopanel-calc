@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { layoutWall, metersToMm, panelsWithMargin } from '../v2/layout.js';
-import { buildLayoutPdf } from './pdf-doc.mjs';
+import { buildLayoutPdf } from '../v2/pdf-doc.mjs';
 import {
   bannedWord,
   formatArea,
@@ -14,9 +14,9 @@ import {
   formatOffset,
   formatPdfDate,
   pdfFileName,
-} from './pdf-format.mjs';
+} from '../v2/pdf-format.mjs';
 
-const fontBase64 = readFileSync(new URL('./fonts/NotoSans-Regular.ttf', import.meta.url)).toString('base64');
+const fontBase64 = readFileSync(new URL('../v2/fonts/NotoSans-Regular.ttf', import.meta.url)).toString('base64');
 const fixedDate = new Date(2026, 11, 5);
 
 function wall(name, widthM, heightM, offsetX, offsetY) {

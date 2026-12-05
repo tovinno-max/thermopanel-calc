@@ -5,11 +5,11 @@ import * as esbuild from 'esbuild';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vitest/config';
 
-/** Project site on GitHub Pages. v2 is the root; v1 is the archive under /v1/. */
+/** GitHub Pages project path. The calculator itself uses relative URLs. */
 const SITE_BASE = '/thermopanel-calc';
 const V1_BASE = `${SITE_BASE}/v1/`;
 
-const v2Files = ['index.html', 'styles.css', 'app.js', 'layout.js', 'favicon.svg'];
+const rootFiles = ['index.html', 'styles.css', 'app.js', 'layout.js', 'labels.js', 'steps.js', 'favicon.svg'];
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -19,20 +19,25 @@ const types: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+/** Old /v2/ and /test/ addresses. Relative, so a copied dist/ still resolves. */
 function redirectHtml(): string {
-  const target = `${SITE_BASE}/`;
   return `<!doctype html>
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Раскладка термопанелей</title>
-    <link rel="canonical" href="${target}" />
-    <meta http-equiv="refresh" content="0; url=${target}" />
-    <script>location.replace(${JSON.stringify(target)} + location.search + location.hash);</script>
+    <link rel="canonical" href="../" />
+    <meta http-equiv="refresh" content="0; url=../" />
+    <script>
+      const next = new URL('..', location.href);
+      next.search = location.search;
+      next.hash = location.hash;
+      location.replace(next.href);
+    </script>
   </head>
   <body>
-    <p><a href="${target}">Раскладка термопанелей</a></p>
+    <p><a href="../">Раскладка термопанелей</a></p>
   </body>
 </html>
 `;
@@ -46,11 +51,6 @@ function splitUrl(raw: string) {
   };
 }
 
-/** v2/app.js plus the trial hook. The root copy stays the untouched v2 file. */
-function testAppSource() {
-  return `${readFileSync(resolve('v2/app.js'), 'utf8')}\n${readFileSync(resolve('test/hook.js'), 'utf8')}`;
-}
-
 let pdfBundleTask: Promise<Uint8Array> | null = null;
 
 function pdfBundle() {
@@ -58,7 +58,7 @@ function pdfBundle() {
     pdfBundleTask = esbuild
       .build({
         absWorkingDir: resolve('.'),
-        entryPoints: [resolve('test/pdf-boot.mjs')],
+        entryPoints: [resolve('v2/pdf-boot.mjs')],
         bundle: true,
         format: 'esm',
         platform: 'browser',
@@ -68,7 +68,7 @@ function pdfBundle() {
         legalComments: 'none',
         define: {
           __NOTO_SANS_BASE64__: JSON.stringify(
-            readFileSync(resolve('test/fonts/NotoSans-Regular.ttf')).toString('base64'),
+            readFileSync(resolve('v2/fonts/NotoSans-Regular.ttf')).toString('base64'),
           ),
         },
       })
@@ -87,10 +87,8 @@ function send(res: ServerResponse, body: string | Uint8Array, type: string) {
 }
 
 /**
- * Vite builds the v1 archive into dist/v1. This plugin serves the v2 app at the
- * site root in dev, and after the build places that same app at dist/ plus a
- * redirect from dist/v2/. The trial page is assembled into dist/test/ from v2
- * plus test/, so the root files stay byte-for-byte copies of v2/.
+ * Vite builds the v1 archive into dist/v1. The calculator from v2/ is copied to
+ * dist/ with relative asset paths. /v2/ and /test/ redirect to that root.
  */
 function publishSite(): Plugin {
   return {
@@ -106,27 +104,16 @@ function publishSite(): Plugin {
         if (entry === 'v1') continue;
         rmSync(resolve(dist, entry), { recursive: true, force: true });
       }
-      for (const file of v2Files) cpSync(resolve('v2', file), resolve(dist, file));
-      const redirectDir = resolve(dist, 'v2');
-      mkdirSync(redirectDir, { recursive: true });
-      writeFileSync(resolve(redirectDir, 'index.html'), redirectHtml());
-      publishTest(dist);
-      writeFileSync(resolve(dist, 'test/pdf.js'), await pdfBundle());
+      for (const file of rootFiles) cpSync(resolve('v2', file), resolve(dist, file));
+      cpSync(resolve('v2/fonts/OFL.txt'), resolve(dist, 'OFL.txt'));
+      writeFileSync(resolve(dist, 'pdf.js'), await pdfBundle());
+      for (const folder of ['v2', 'test']) {
+        const dir = resolve(dist, folder);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(resolve(dir, 'index.html'), redirectHtml());
+      }
     },
   };
-}
-
-function publishTest(dist: string) {
-  const dest = resolve(dist, 'test');
-  mkdirSync(dest, { recursive: true });
-  cpSync(resolve('test/index.html'), resolve(dest, 'index.html'));
-  cpSync(resolve('test/test.css'), resolve(dest, 'test.css'));
-  cpSync(resolve('v2/layout.js'), resolve(dest, 'layout.js'));
-  cpSync(resolve('v2/favicon.svg'), resolve(dest, 'favicon.svg'));
-  cpSync(resolve('test/fonts/OFL.txt'), resolve(dest, 'OFL.txt'));
-  cpSync(resolve('test/labels.mjs'), resolve(dest, 'labels.js'));
-  cpSync(resolve('test/steps.mjs'), resolve(dest, 'steps.js'));
-  writeFileSync(resolve(dest, 'app.js'), testAppSource());
 }
 
 async function serveRequest(
@@ -135,13 +122,13 @@ async function serveRequest(
   next: (err?: unknown) => void,
 ) {
   const { path, search } = splitUrl(req.url ?? '/');
-  if (path === `${SITE_BASE}/test`) {
+  if (isRedirect(path)) {
     res.statusCode = 302;
-    res.setHeader('Location', `${SITE_BASE}/test/${search}`);
+    res.setHeader('Location', `${SITE_BASE}/${search}`);
     res.end();
     return;
   }
-  if (path === `${SITE_BASE}/test/pdf.js`) {
+  if (path === `${SITE_BASE}/pdf.js`) {
     try {
       send(res, await pdfBundle(), types['.js']);
     } catch (error) {
@@ -149,57 +136,32 @@ async function serveRequest(
     }
     return;
   }
-  const asset = testAsset(path);
+  const asset = rootAsset(path);
   if (asset) {
     send(res, asset.body, asset.type);
     return;
   }
-  serveV2(path, res, next);
+  next();
 }
 
-function testAsset(path: string): { body: string; type: string } | null {
-  const root = `${SITE_BASE}/test`;
-  if (path === root || path === `${root}/` || path === `${root}/index.html`) {
-    return { body: readFileSync(resolve('test/index.html'), 'utf8'), type: types['.html'] };
-  }
-  if (path === `${root}/test.css`) {
-    return { body: readFileSync(resolve('test/test.css'), 'utf8'), type: types['.css'] };
-  }
-  if (path === `${root}/app.js`) {
-    return { body: testAppSource(), type: types['.js'] };
-  }
-  if (path === `${root}/layout.js`) {
-    return { body: readFileSync(resolve('v2/layout.js'), 'utf8'), type: types['.js'] };
-  }
-  if (path === `${root}/labels.js`) {
-    return { body: readFileSync(resolve('test/labels.mjs'), 'utf8'), type: types['.js'] };
-  }
-  if (path === `${root}/steps.js`) {
-    return { body: readFileSync(resolve('test/steps.mjs'), 'utf8'), type: types['.js'] };
-  }
-  if (path === `${root}/favicon.svg`) {
-    return { body: readFileSync(resolve('v2/favicon.svg'), 'utf8'), type: types['.svg'] };
-  }
-  if (path === `${root}/OFL.txt`) {
-    return { body: readFileSync(resolve('test/fonts/OFL.txt'), 'utf8'), type: types['.txt'] };
-  }
-  return null;
+function isRedirect(path: string) {
+  return ['/v2', '/v2/', '/v2/index.html', '/test', '/test/', '/test/index.html'].some(
+    (suffix) => path === `${SITE_BASE}${suffix}`,
+  );
 }
 
-function serveV2(path: string, res: ServerResponse, next: (err?: unknown) => void) {
-  let fileName: string | null = null;
+function rootAsset(path: string): { body: string; type: string } | null {
   if (path === SITE_BASE || path === `${SITE_BASE}/` || path === `${SITE_BASE}/index.html`) {
-    fileName = 'index.html';
-  } else if (path.startsWith(`${SITE_BASE}/`)) {
-    const name = path.slice(SITE_BASE.length + 1);
-    if (v2Files.includes(name)) fileName = name;
+    return { body: readFileSync(resolve('v2/index.html'), 'utf8'), type: types['.html'] };
   }
-  if (!fileName) {
-    next();
-    return;
+  if (path === `${SITE_BASE}/OFL.txt`) {
+    return { body: readFileSync(resolve('v2/fonts/OFL.txt'), 'utf8'), type: types['.txt'] };
   }
-  const ext = fileName.slice(fileName.lastIndexOf('.'));
-  send(res, readFileSync(resolve('v2', fileName)), types[ext] ?? 'application/octet-stream');
+  if (!path.startsWith(`${SITE_BASE}/`)) return null;
+  const name = path.slice(SITE_BASE.length + 1);
+  if (!rootFiles.includes(name)) return null;
+  const ext = name.slice(name.lastIndexOf('.'));
+  return { body: readFileSync(resolve('v2', name), 'utf8'), type: types[ext] ?? 'application/octet-stream' };
 }
 
 export default defineConfig({
