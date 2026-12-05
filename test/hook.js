@@ -1,5 +1,6 @@
 /* Appended to v2/app.js for /test/ only. The root bundle is not touched. */
 import { planAnnotations } from './labels.js';
+import { SHIFT_STEPS, normalizeShiftStep } from './steps.js';
 
 const drawLayoutBuiltin = drawLayout;
 drawLayout = function (svg, row, cssWidth, cssHeight) {
@@ -62,6 +63,49 @@ function includeAnnotations(svg, plan) {
   }
   svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
 }
+
+let stepFixed = false;
+for (const wall of state.walls) {
+  const next = normalizeShiftStep(wall.step);
+  if (next === wall.step) continue;
+  wall.step = next;
+  stepFixed = true;
+}
+
+stepControl = function (wall) {
+  wall.step = normalizeShiftStep(wall.step);
+  const field = document.createElement('fieldset');
+  field.className = 'step';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Шаг';
+  field.append(legend);
+  for (const step of SHIFT_STEPS) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = `step-${wall.id}`;
+    input.value = String(step);
+    input.checked = wall.step === step;
+    input.addEventListener('change', () => {
+      if (!input.checked) return;
+      wall.step = step;
+      refresh();
+      saveNow();
+    });
+    label.append(input, document.createTextNode(String(step)));
+    label.setAttribute('aria-label', `Шаг ${step} мм`);
+    field.append(label);
+  }
+  const unit = document.createElement('span');
+  unit.className = 'step-unit';
+  unit.textContent = 'мм';
+  unit.setAttribute('aria-hidden', 'true');
+  field.append(unit);
+  return field;
+};
+
+mount();
+if (stepFixed) saveNow();
 
 const summaryRoot = document.querySelector('#summary');
 if (summaryRoot) {
