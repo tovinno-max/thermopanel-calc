@@ -28,6 +28,9 @@ export function App() {
           <div>
             <h1>Калькулятор термопанелей</h1>
             <p>Кирпич 240×65 мм · шов 10 мм · край основы 5 мм</p>
+            <p className="version-link no-print">
+              <a href={siteHome()}>Новая версия</a>
+            </p>
           </div>
         </div>
         <div className="tabs no-print" role="tablist" aria-label="Разделы">
@@ -94,6 +97,13 @@ export function App() {
       </main>
     </>
   );
+}
+
+/** Archive lives at /v1/; the published calculator is one level up. */
+function siteHome(): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const withSlash = base.endsWith('/') ? base : `${base}/`;
+  return new URL('..', `http://local${withSlash}`).pathname;
 }
 
 function Logo() {

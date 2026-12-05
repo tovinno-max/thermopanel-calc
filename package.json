@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run && node --test v2/layout.test.js"
+    "preview": "vite preview --outDir dist --base /thermopanel-calc/",
+    "test": "vitest run && node --test v2/layout.test.js v2/site.test.js"
   },
   "dependencies": {
     "react": "^19.1.1",

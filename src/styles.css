@@ -70,6 +70,19 @@ h3 { font-size: 1.05rem; }
   line-height: 1.45;
 }
 
+.version-link {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.version-link a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.version-link a:hover { text-decoration: underline; }
+
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
