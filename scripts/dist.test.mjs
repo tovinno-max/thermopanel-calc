@@ -30,22 +30,34 @@ test('old /v2/ still redirects to the folder root', () => {
   assert.doesNotMatch(html, /\/thermopanel-calc\//);
 });
 
-test('the trial page is a separate build with inside dimensions and the PDF fix', () => {
+test('the root is the joint-line calculator and still downloads the PDF on desktop', () => {
+  const app = readFileSync('dist/app.js', 'utf8');
+  const pdf = readFileSync('dist/pdf.js', 'utf8');
+  assert.match(app, /drawInsideDimension/);
+  assert.doesNotMatch(app, /String\(panel\.cutLeft\)/);
+  assert.match(app, /import\('\.\/pdf\.js'\)/);
+  assert.match(pdf, /\.download=/);
+  assert.match(pdf, /AbortError/);
+  assert.match(pdf, /navigator\.share/);
+  const gate = pdf.indexOf('shouldOfferShare');
+  const share = pdf.indexOf('navigator.share');
+  assert.ok(share > 0);
+  if (gate !== -1) assert.ok(gate < share);
+});
+
+test('the trial page matches the root and still links to the v1 archive', () => {
   const html = readFileSync('dist/test/index.html', 'utf8');
-  const app = readFileSync('dist/test/app.js', 'utf8');
-  const labels = readFileSync('dist/test/labels.js', 'utf8');
+  const rootHtml = readFileSync('dist/index.html', 'utf8');
+  assert.equal(html, rootHtml.replace('href="./v1/"', 'href="../v1/"'));
   assert.match(html, /href="\.\/styles\.css"/);
   assert.match(html, /src="\.\/app\.js"/);
   assert.match(html, /href="\.\.\/v1\/"/);
   assert.doesNotMatch(html, /url=\.\.\//);
-  assert.doesNotMatch(app, /String\(panel\.cutLeft\)/);
-  assert.match(app, /drawInsideDimension/);
-  assert.match(app, /import\('\.\/pdf\.js'\)/);
-  assert.match(app, /thermopanel-calc-v2/);
-  assert.match(labels, /from '\.\/layout\.js'/);
-  assert.match(labels, /tooth tip/);
+  assert.deepEqual(readFileSync('dist/test/app.js'), readFileSync('dist/app.js'));
+  assert.deepEqual(readFileSync('dist/test/labels.js'), readFileSync('dist/labels.js'));
+  assert.deepEqual(readFileSync('dist/test/pdf.js'), readFileSync('dist/pdf.js'));
+  assert.match(readFileSync('dist/test/labels.js', 'utf8'), /tooth tip/);
   assert.ok(statSync('dist/test/pdf.js').size > 20_000);
-  assert.notDeepEqual(readFileSync('dist/test/app.js'), readFileSync('dist/app.js'));
 });
 
 test('the v1 archive build is still the previous calculator', () => {
