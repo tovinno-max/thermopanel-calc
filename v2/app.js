@@ -13,8 +13,7 @@ const ICON = {
   reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-  fit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5M12 3l-2 2M12 3l2 2M12 21v-5M12 21l-2-2M12 21l2-2M3 12h5M3 12l2-2M3 12l2 2M21 12h-5M21 12l-2-2M21 12l-2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
 };
 
@@ -349,6 +348,7 @@ function resetButton(wall) {
   reset.className = 'text-btn icon-btn';
   reset.dataset.reset = '1';
   reset.innerHTML = `${ICON.reset}<span class="btn-label">Сброс</span>`;
+  reset.title = 'Сбросить сдвиг';
   reset.addEventListener('click', () => {
     wall.offsetX = 0;
     wall.offsetY = 0;
@@ -391,16 +391,17 @@ function viewControl(wall, article, svg) {
   const buttons = [
     ['zoom-out', ICON.minus, '−', 'Мельче', () => zoomBy(wall, svg, 1.3)],
     ['zoom-in', ICON.plus, '+', 'Крупнее', () => zoomBy(wall, svg, 1 / 1.3)],
-    ['fit', ICON.fit, 'Вся', 'Показать стену целиком', () => fitWall(wall)],
+    ['fit', '', 'Вся', 'Показать стену целиком', () => fitWall(wall)],
     ['full', ICON.full, 'Экран', 'Открыть чертёж на весь экран', () => toggleFull(article, wall)],
   ];
   for (const [name, icon, text, label, action] of buttons) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'text-btn icon-btn';
+    button.className = name === 'fit' ? 'text-btn icon-btn text-only' : 'text-btn icon-btn';
     button.dataset.view = name;
     button.innerHTML = `${icon}<span class="btn-label">${text}</span>`;
     button.setAttribute('aria-label', label);
+    button.title = label;
     button.addEventListener('click', action);
     box.append(button);
   }
@@ -437,8 +438,13 @@ function toggleFull(article, wall) {
   if (button) {
     const label = button.querySelector('.btn-label');
     if (label) label.textContent = open ? 'Закрыть' : 'Экран';
-    button.querySelector('svg')?.replaceWith(svgFrom(open ? ICON.close : ICON.full));
-    button.setAttribute('aria-label', open ? 'Закрыть полный экран' : 'Открыть чертёж на весь экран');
+    const mark = svgFrom(open ? ICON.close : ICON.full);
+    const current = button.querySelector('svg');
+    if (current) current.replaceWith(mark);
+    else button.prepend(mark);
+    const tip = open ? 'Закрыть полный экран' : 'Открыть чертёж на весь экран';
+    button.setAttribute('aria-label', tip);
+    button.title = tip;
   }
   if (open) {
     ensureView(wall);

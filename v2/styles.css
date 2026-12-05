@@ -497,6 +497,23 @@ body.fullscreen-open { overflow: hidden; }
     clip: rect(0, 0, 0, 0);
   }
 
+  .actions-row .text-only {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 44px;
+    padding: 0 8px;
+  }
+
+  .actions-row .text-only .btn-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
   .hint { font-size: 0.75rem; }
 }
 
