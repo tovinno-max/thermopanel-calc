@@ -19,7 +19,7 @@ const types: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** Old /v2/ and /test/ addresses. Relative, so a copied dist/ still resolves. */
+/** Old /v2/ address. Relative, so a copied dist/ still resolves. */
 function redirectHtml(): string {
   return `<!doctype html>
 <html lang="ru">
@@ -81,6 +81,56 @@ function pdfBundle() {
   return pdfBundleTask;
 }
 
+function testLabelsSource() {
+  return readFileSync(resolve('test/labels.mjs'), 'utf8').replaceAll(
+    "from '../v2/layout.js'",
+    "from './layout.js'",
+  );
+}
+
+function testIndexSource() {
+  return readFileSync(resolve('v2/index.html'), 'utf8').replace('href="./v1/"', 'href="../v1/"');
+}
+
+/** The trial page is the current calculator without the outside scrap dimensions. */
+function testAppSource() {
+  const source = readFileSync(resolve('v2/app.js'), 'utf8');
+  const marker = '  for (const panel of layout.panels) {\n    const x0 = Math.max(panel.x, 0);';
+  const start = source.indexOf(marker);
+  const end = source.indexOf('\n}\n\nfunction measureText', start);
+  if (start < 0 || end < 0) throw new Error('outside dimension loop not found');
+  let app = source.slice(0, start) + source.slice(end + 1);
+  const paint = [
+    '  for (const label of plan.labels) {',
+    '    paintLines(svg, label.cx, -label.cy, label.lines, label.fontPx, mmPerPx, label.fill, label.weight);',
+    '  }',
+    '',
+  ].join('\n');
+  const injected = `${paint}  for (const dim of plan.dimensions ?? []) drawInsideDimension(svg, dim, mmPerPx);\n`;
+  if (!app.includes(paint)) throw new Error('label paint not found');
+  app = app.replace(paint, injected);
+  if (app.includes('String(panel.cutLeft)')) throw new Error('scrap dimensions still present');
+  return `${app}
+function drawInsideDimension(svg, dim, mmPerPx) {
+  for (const line of dim.lines) {
+    svgEl('line', {
+      x1: line.x1,
+      y1: -line.y1,
+      x2: line.x2,
+      y2: -line.y2,
+      stroke: DIM,
+      'stroke-width': 1.15,
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+  }
+  if (!(dim.arrowPx > 0)) return;
+  const angle = Math.atan2(-(dim.y2 - dim.y1), dim.x2 - dim.x1);
+  addArrow(svg, dim.x2, -dim.y2, angle, dim.arrowPx, mmPerPx);
+  addArrow(svg, dim.x1, -dim.y1, angle + Math.PI, dim.arrowPx, mmPerPx);
+}
+`;
+}
+
 function send(res: ServerResponse, body: string | Uint8Array, type: string) {
   res.setHeader('Content-Type', type);
   res.end(body);
@@ -88,7 +138,8 @@ function send(res: ServerResponse, body: string | Uint8Array, type: string) {
 
 /**
  * Vite builds the v1 archive into dist/v1. The calculator from v2/ is copied to
- * dist/ with relative asset paths. /v2/ and /test/ redirect to that root.
+ * dist/ with relative asset paths. /v2/ redirects to that root.
+ * /test/ is a separate copy with inside-wall dimensions.
  */
 function publishSite(): Plugin {
   return {
@@ -107,11 +158,19 @@ function publishSite(): Plugin {
       for (const file of rootFiles) cpSync(resolve('v2', file), resolve(dist, file));
       cpSync(resolve('v2/fonts/OFL.txt'), resolve(dist, 'OFL.txt'));
       writeFileSync(resolve(dist, 'pdf.js'), await pdfBundle());
-      for (const folder of ['v2', 'test']) {
-        const dir = resolve(dist, folder);
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(resolve(dir, 'index.html'), redirectHtml());
+      const v2Dir = resolve(dist, 'v2');
+      mkdirSync(v2Dir, { recursive: true });
+      writeFileSync(resolve(v2Dir, 'index.html'), redirectHtml());
+      const testDir = resolve(dist, 'test');
+      mkdirSync(testDir, { recursive: true });
+      writeFileSync(resolve(testDir, 'index.html'), testIndexSource());
+      writeFileSync(resolve(testDir, 'app.js'), testAppSource());
+      writeFileSync(resolve(testDir, 'labels.js'), testLabelsSource());
+      for (const file of ['styles.css', 'layout.js', 'steps.js', 'favicon.svg']) {
+        cpSync(resolve('v2', file), resolve(testDir, file));
       }
+      cpSync(resolve('v2/fonts/OFL.txt'), resolve(testDir, 'OFL.txt'));
+      writeFileSync(resolve(testDir, 'pdf.js'), await pdfBundle());
     },
   };
 }
@@ -126,6 +185,19 @@ async function serveRequest(
     res.statusCode = 302;
     res.setHeader('Location', `${SITE_BASE}/${search}`);
     res.end();
+    return;
+  }
+  if (path === `${SITE_BASE}/test/pdf.js`) {
+    try {
+      send(res, await pdfBundle(), types['.js']);
+    } catch (error) {
+      next(error);
+    }
+    return;
+  }
+  const trial = testAsset(path);
+  if (trial) {
+    send(res, trial.body, trial.type);
     return;
   }
   if (path === `${SITE_BASE}/pdf.js`) {
@@ -145,9 +217,24 @@ async function serveRequest(
 }
 
 function isRedirect(path: string) {
-  return ['/v2', '/v2/', '/v2/index.html', '/test', '/test/', '/test/index.html'].some(
-    (suffix) => path === `${SITE_BASE}${suffix}`,
-  );
+  return ['/v2', '/v2/', '/v2/index.html'].some((suffix) => path === `${SITE_BASE}${suffix}`);
+}
+
+function testAsset(path: string): { body: string; type: string } | null {
+  if (path === `${SITE_BASE}/test` || path === `${SITE_BASE}/test/` || path === `${SITE_BASE}/test/index.html`) {
+    return { body: testIndexSource(), type: types['.html'] };
+  }
+  const prefix = `${SITE_BASE}/test/`;
+  if (!path.startsWith(prefix)) return null;
+  const name = path.slice(prefix.length);
+  if (name === 'app.js') return { body: testAppSource(), type: types['.js'] };
+  if (name === 'labels.js') return { body: testLabelsSource(), type: types['.js'] };
+  if (name === 'OFL.txt') return { body: readFileSync(resolve('v2/fonts/OFL.txt'), 'utf8'), type: types['.txt'] };
+  if (['styles.css', 'layout.js', 'steps.js', 'favicon.svg'].includes(name)) {
+    const ext = name.slice(name.lastIndexOf('.'));
+    return { body: readFileSync(resolve('v2', name), 'utf8'), type: types[ext] ?? 'application/octet-stream' };
+  }
+  return null;
 }
 
 function rootAsset(path: string): { body: string; type: string } | null {
