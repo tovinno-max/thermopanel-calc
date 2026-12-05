@@ -36,8 +36,6 @@ drawLayout = function (svg, row, cssWidth, cssHeight) {
       label.weight,
     );
   }
-  if (plan.wholeHidden) svg.dataset.wholeLegend = '1';
-  else delete svg.dataset.wholeLegend;
   const fitted = row.wall.view.fit && mmPerPx >= row.wall.view.fit * 0.98;
   if (fitted || !svg.isConnected) includeAnnotations(svg, plan);
 };
