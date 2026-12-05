@@ -10,6 +10,8 @@ import {
   panelsWithMargin,
   sideTipLocalY,
 } from './layout.js';
+import { planAnnotations } from './labels.js';
+import { SHIFT_STEPS, normalizeShiftStep } from './steps.js';
 
 const ICON = {
   reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -43,8 +45,10 @@ const periodEl = document.querySelector('#period');
 const wallsEl = document.querySelector('#walls');
 const addButton = document.querySelector('#add');
 
-const state = load();
+const loaded = load();
+const state = { walls: loaded.walls };
 let saveTimer = 0;
+if (loaded.repaired) saveNow();
 let lastRows = [];
 
 const pointers = new Map();
@@ -67,7 +71,7 @@ addButton.addEventListener('click', () => {
     heightM: 3,
     offsetX: 0,
     offsetY: 0,
-    step: 20,
+    step: 10,
   });
   mount();
   saveNow();
@@ -76,7 +80,6 @@ addButton.addEventListener('click', () => {
   if (last) last.focus();
 });
 
-mount();
 window.addEventListener('resize', () => refresh());
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
@@ -154,7 +157,16 @@ function fillSummary(rows) {
   copy.id = 'copy-result';
   copy.textContent = 'Скопировать итог';
   copy.addEventListener('click', () => copySummary(copy));
-  summaryEl.append(grid, copy);
+  const pdfButton = document.createElement('button');
+  pdfButton.type = 'button';
+  pdfButton.className = 'text-btn copy';
+  pdfButton.id = 'download-pdf';
+  pdfButton.textContent = 'Скачать PDF';
+  pdfButton.addEventListener('click', () => downloadPdf(pdfButton));
+  const actions = document.createElement('div');
+  actions.className = 'summary-actions';
+  actions.append(copy, pdfButton);
+  summaryEl.append(grid, actions);
 }
 
 function resultText() {
@@ -302,7 +314,8 @@ function stepControl(wall) {
   const legend = document.createElement('legend');
   legend.textContent = 'Шаг';
   field.append(legend);
-  for (const step of [10, 20]) {
+  wall.step = normalizeShiftStep(wall.step);
+  for (const step of SHIFT_STEPS) {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'radio';
@@ -1133,15 +1146,21 @@ function saveNow() {
 function load() {
   const fallback = {
     walls: [
-      { id: 'wall-1', name: 'Стена 1', widthM: 10, heightM: 3, offsetX: 0, offsetY: 0, step: 20 },
-      { id: 'wall-2', name: 'Стена 2', widthM: 6, heightM: 3, offsetX: 0, offsetY: 0, step: 20 },
+      { id: 'wall-1', name: 'Стена 1', widthM: 10, heightM: 3, offsetX: 0, offsetY: 0, step: 10 },
+      { id: 'wall-2', name: 'Стена 2', widthM: 6, heightM: 3, offsetX: 0, offsetY: 0, step: 10 },
     ],
+    repaired: false,
   };
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (!parsed || !Array.isArray(parsed.walls)) return fallback;
-    const walls = parsed.walls.slice(0, 30).map(parseWall).filter(Boolean);
-    return walls.length > 0 ? { walls } : fallback;
+    let repaired = false;
+    const walls = parsed.walls.slice(0, 30).map((value) => {
+      const wall = parseWall(value);
+      if (wall && value.step !== wall.step) repaired = true;
+      return wall;
+    }).filter(Boolean);
+    return walls.length > 0 ? { walls, repaired } : fallback;
   } catch {
     return fallback;
   }
@@ -1156,7 +1175,7 @@ function parseWall(value) {
   if (widthM === null || heightM === null) return null;
   const offsetX = typeof value.offsetX === 'number' && Number.isFinite(value.offsetX) ? value.offsetX : 0;
   const offsetY = typeof value.offsetY === 'number' && Number.isFinite(value.offsetY) ? value.offsetY : 0;
-  const step = value.step === 10 ? 10 : 20;
+  const step = normalizeShiftStep(value.step);
   return {
     id: value.id,
     name: name || 'Стена',
@@ -1167,3 +1186,125 @@ function parseWall(value) {
     step,
   };
 }
+
+const drawLayoutBuiltin = drawLayout;
+drawLayout = function (svg, row, cssWidth, cssHeight) {
+  drawLayoutBuiltin(svg, row, cssWidth, cssHeight);
+  for (const node of svg.querySelectorAll('text')) node.remove();
+  const mmPerPx = row.wall.view?.mmPerPx;
+  if (!mmPerPx || row.layout?.overflow) return;
+  const plan = planAnnotations({
+    panels: row.layout.panels,
+    widthMm: row.widthMm,
+    heightMm: row.heightMm,
+    mmPerPx,
+  });
+  for (const leader of plan.leaders) {
+    svgEl('line', {
+      x1: leader.x1,
+      y1: -leader.y1,
+      x2: leader.x2,
+      y2: -leader.y2,
+      stroke: DIM,
+      'stroke-width': 1.05,
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+  }
+  for (const label of plan.labels) {
+    paintLines(svg, label.cx, -label.cy, label.lines, label.fontPx, mmPerPx, label.fill, label.weight);
+  }
+  const fitted = row.wall.view.fit && mmPerPx >= row.wall.view.fit * 0.98;
+  if (fitted || !svg.isConnected) includeAnnotations(svg, plan);
+};
+
+function includeAnnotations(svg, plan) {
+  const box = svg.viewBox.baseVal;
+  if (!(box.width > 0) || !(box.height > 0)) return;
+  let minX = box.x;
+  let minY = box.y;
+  let maxX = box.x + box.width;
+  let maxY = box.y + box.height;
+  const pad = 18;
+  for (const label of plan.labels) {
+    minX = Math.min(minX, label.box.minX - pad);
+    maxX = Math.max(maxX, label.box.maxX + pad);
+    minY = Math.min(minY, -label.box.maxY - pad);
+    maxY = Math.max(maxY, -label.box.minY + pad);
+  }
+  for (const leader of plan.leaders) {
+    minX = Math.min(minX, leader.x1, leader.x2);
+    maxX = Math.max(maxX, leader.x1, leader.x2);
+    minY = Math.min(minY, -leader.y1, -leader.y2);
+    maxY = Math.max(maxY, -leader.y1, -leader.y2);
+  }
+  svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+}
+
+let pdfLoader;
+
+async function downloadPdf(button) {
+  if (button.disabled) return;
+  const previous = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Готовим PDF…';
+  try {
+    pdfLoader ??= import('./pdf.js');
+    const pdf = await pdfLoader;
+    const bytes = await pdf.createLayoutPdf(pdfModel());
+    await pdf.savePdfFile(bytes, pdf.pdfFileName(new Date()));
+    button.textContent = 'PDF готов';
+  } catch (error) {
+    console.error(error);
+    button.textContent = 'Не удалось';
+  }
+  window.setTimeout(() => {
+    button.textContent = previous;
+    button.disabled = false;
+  }, 1600);
+}
+
+function pdfModel() {
+  const ready = lastRows.filter((row) => row.area > 0 && !row.layout.overflow);
+  const sum = (pick) => ready.reduce((total, row) => total + pick(row), 0);
+  return {
+    date: new Date(),
+    walls: ready.map((row) => ({
+      name: row.wall.name || 'Стена',
+      size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м`,
+      area: formatArea(row.area),
+      total: intFmt.format(row.layout.total),
+      whole: intFmt.format(row.layout.whole),
+      cut: intFmt.format(row.layout.cut),
+      offsetX: formatOffset(row.wall.offsetX),
+      offsetY: formatOffset(row.wall.offsetY),
+      wide: row.widthMm >= row.heightMm,
+      svg: renderPrintSvg(row),
+    })),
+    totals: {
+      area: formatArea(sum((row) => row.area)),
+      panels: intFmt.format(sum((row) => row.layout.total)),
+      whole: intFmt.format(sum((row) => row.layout.whole)),
+      cut: intFmt.format(sum((row) => row.layout.cut)),
+      order: intFmt.format(sum((row) => row.order)),
+    },
+  };
+}
+
+function renderPrintSvg(row) {
+  const contentW = row.widthMm + PANEL_W_MM * 2;
+  const contentH = row.heightMm + PANEL_H_MM * 2;
+  const cssW = 1000;
+  const cssH = Math.max(280, Math.round((cssW * contentH) / Math.max(contentW, 1)));
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('xmlns', SVG_NS);
+  svg.setAttribute('width', String(cssW));
+  svg.setAttribute('height', String(cssH));
+  const wall = {
+    ...row.wall,
+    view: { mmPerPx: null, focusX: 0, focusY: 0, userZoom: false, forceFit: true, fit: 10 },
+  };
+  drawLayout(svg, { ...row, wall }, cssW, cssH);
+  return svg;
+}
+
+mount();

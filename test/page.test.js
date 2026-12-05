@@ -2,29 +2,36 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const v2Html = readFileSync(new URL('../v2/index.html', import.meta.url), 'utf8');
-const v2Css = readFileSync(new URL('../v2/styles.css', import.meta.url), 'utf8');
-const v2App = readFileSync(new URL('../v2/app.js', import.meta.url), 'utf8');
-const testHtml = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-const testCss = readFileSync(new URL('./test.css', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../v2/index.html', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../v2/styles.css', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../v2/app.js', import.meta.url), 'utf8');
+const archiveApp = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const archiveHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('the published root still keeps the summary above the walls', () => {
-  assert.ok(v2Html.indexOf('id="summary"') < v2Html.indexOf('id="walls"'));
-  assert.match(v2Html, /href="\.\/v1\/"/);
-  assert.match(v2Css, /\.tools \{ order: -1; \}/);
-  assert.doesNotMatch(v2App, /Скачать PDF/);
+test('the site root is the layout page and links to the v1 archive', () => {
+  assert.ok(html.indexOf('id="summary"') < html.indexOf('id="walls"'));
+  assert.match(html, /href="\.\/v1\/"/);
+  assert.match(html, /Старая версия/);
+  assert.match(html, /href="\.\/styles\.css"/);
+  assert.match(html, /src="\.\/app\.js"/);
+  assert.doesNotMatch(html, /\/thermopanel-calc\//);
+  assert.match(css, /\.stage > \.canvas-wrap \{ order: 1; \}/);
+  assert.match(css, /\.stage > \.tools \{ order: 2; \}/);
+  assert.match(css, /\.wall\.fullscreen \.tools \{\s*position: static;\s*order: 2;/);
+  assert.match(css, /@media \(max-width: 420px\)/);
+  assert.match(css, /\.actions-row \.step label \{\s*min-width: 0;\s*width: 30px;/);
+  assert.match(app, /Скачать PDF/);
+  assert.match(app, /from '\.\/labels\.js'/);
+  assert.match(app, /import\('\.\/pdf\.js'\)/);
+  assert.match(app, /normalizeShiftStep\(value\.step\)/);
+  assert.match(app, /thermopanel-calc-v2/);
+  assert.doesNotMatch(app, /1000×600/);
 });
 
-test('the trial page keeps that summary and points at the v1 archive', () => {
-  assert.ok(testHtml.indexOf('id="summary"') < testHtml.indexOf('id="walls"'));
-  assert.match(testHtml, /href="\.\.\/v1\/"/);
-  assert.match(testHtml, /href="\.\.\/styles\.css"/);
-  assert.match(testHtml, /src="\.\/app\.js"/);
-  assert.doesNotMatch(testHtml, /К версии 1/);
-});
-
-test('trial controls sit under the drawing at desktop and in full screen', () => {
-  assert.match(testCss, /\.stage > \.canvas-wrap \{ order: 1; \}/);
-  assert.match(testCss, /\.stage > \.tools \{ order: 2; \}/);
-  assert.match(testCss, /\.wall\.fullscreen \.stage > \.tools \{ order: 2; \}/);
+test('the v1 archive source is not the layout tool', () => {
+  assert.match(archiveApp, /Калькулятор термопанелей/);
+  assert.match(archiveApp, /Новая версия/);
+  assert.doesNotMatch(archiveApp, /Скачать PDF/);
+  assert.doesNotMatch(archiveApp, /planAnnotations/);
+  assert.doesNotMatch(archiveHtml, /Скачать PDF/);
 });

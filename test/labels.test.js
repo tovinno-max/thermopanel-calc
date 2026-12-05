@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layoutWall, metersToMm, outlineOf, sideTipLocalY } from '../v2/layout.js';
-import { boxesOverlap, boxHitsSegment, planAnnotations, sideTipLocalY as plannedTip } from './labels.mjs';
+import { boxesOverlap, boxHitsSegment, planAnnotations, sideTipLocalY as plannedTip } from '../v2/labels.js';
 
 test('side tip used for leaders matches the v2 outline', () => {
   for (const orientation of ['A', 'B']) {

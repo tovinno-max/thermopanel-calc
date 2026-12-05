@@ -1,5 +1,5 @@
 /**
- * Label placement for the /test/ drawing only. Whole panels carry no size
+ * Label placement for the drawing. Whole panels carry no size
  * text. Narrow edge pieces put the cut size and the remainder outside the
  * outline, on a horizontal leader, so they don't land on the teeth, the red
  * wall line, or the next row.
