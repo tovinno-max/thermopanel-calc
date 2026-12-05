@@ -1,4 +1,67 @@
 /* Appended to v2/app.js for /test/ only. The root bundle is not touched. */
+import { planAnnotations } from './labels.js';
+
+const drawLayoutBuiltin = drawLayout;
+drawLayout = function (svg, row, cssWidth, cssHeight) {
+  drawLayoutBuiltin(svg, row, cssWidth, cssHeight);
+  for (const node of svg.querySelectorAll('text')) node.remove();
+  const mmPerPx = row.wall.view?.mmPerPx;
+  if (!mmPerPx || row.layout?.overflow) return;
+  const plan = planAnnotations({
+    panels: row.layout.panels,
+    widthMm: row.widthMm,
+    heightMm: row.heightMm,
+    mmPerPx,
+  });
+  for (const leader of plan.leaders) {
+    svgEl('line', {
+      x1: leader.x1,
+      y1: -leader.y1,
+      x2: leader.x2,
+      y2: -leader.y2,
+      stroke: DIM,
+      'stroke-width': 1.05,
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+  }
+  for (const label of plan.labels) {
+    paintLines(
+      svg,
+      label.cx,
+      -label.cy,
+      label.lines,
+      label.fontPx,
+      mmPerPx,
+      label.fill,
+      label.weight,
+    );
+  }
+  const fitted = row.wall.view.fit && mmPerPx >= row.wall.view.fit * 0.98;
+  if (fitted || !svg.isConnected) includeAnnotations(svg, plan);
+};
+
+function includeAnnotations(svg, plan) {
+  const box = svg.viewBox.baseVal;
+  if (!(box.width > 0) || !(box.height > 0)) return;
+  let minX = box.x;
+  let minY = box.y;
+  let maxX = box.x + box.width;
+  let maxY = box.y + box.height;
+  const pad = 18;
+  for (const label of plan.labels) {
+    minX = Math.min(minX, label.box.minX - pad);
+    maxX = Math.max(maxX, label.box.maxX + pad);
+    minY = Math.min(minY, -label.box.maxY - pad);
+    maxY = Math.max(maxY, -label.box.minY + pad);
+  }
+  for (const leader of plan.leaders) {
+    minX = Math.min(minX, leader.x1, leader.x2);
+    maxX = Math.max(maxX, leader.x1, leader.x2);
+    minY = Math.min(minY, -leader.y1, -leader.y2);
+    maxY = Math.max(maxY, -leader.y1, -leader.y2);
+  }
+  svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+}
 
 const summaryRoot = document.querySelector('#summary');
 if (summaryRoot) {

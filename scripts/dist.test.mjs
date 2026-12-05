@@ -21,6 +21,7 @@ test('dist/test is built from the trial page and does not leak into the root', (
   assert.match(html, /href="\.\.\/v1\/"/);
   assert.ok(html.indexOf('id="summary"') < html.indexOf('id="walls"'));
   assert.match(readFileSync('dist/test/test.css', 'utf8'), /\.stage > \.tools \{ order: 2; \}/);
+  assert.ok(existsSync('dist/test/labels.js'));
   assert.ok(existsSync('dist/test/pdf.js'));
   assert.ok(statSync('dist/test/pdf.js').size > 20_000);
   assert.ok(existsSync('dist/test/OFL.txt'));
