@@ -1,8 +1,8 @@
 /**
- * Label placement for the /test/ drawing only. Whole-panel sizes sit in the
- * 750 mm band between the teeth. Narrow edge pieces put the cut size and the
- * remainder outside the outline, on a leader, so they don't land on the teeth,
- * the red wall line, or the next row.
+ * Label placement for the /test/ drawing only. Whole panels carry no size
+ * text. Narrow edge pieces put the cut size and the remainder outside the
+ * outline, on a horizontal leader, so they don't land on the teeth, the red
+ * wall line, or the next row.
  *
  * Boxes are in wall millimetres, y upward. SVG y is the negation of that.
  */
@@ -148,33 +148,10 @@ export function planAnnotations({ panels, widthMm, heightMm, mmPerPx }) {
     pending[side === 'top' ? 'up' : side === 'bottom' ? 'down' : side].push(item);
   };
 
-  let wholePanels = 0;
-  let wholeShown = 0;
-
   for (const panel of panels) {
+    if (!panel.cut) continue;
     const text = `${panel.remainW}×${panel.remainH}`;
     const slot = innerSlot(panel, widthMm, heightMm);
-    if (!panel.cut) {
-      wholePanels += 1;
-      const whole = fitWhole(slot, mmPerPx);
-      if (whole) {
-        wholeShown += 1;
-        labels.push(labelFrom({
-          kind: 'whole',
-          text: '1000×600',
-          lines: whole.lines,
-          fontPx: whole.font,
-          w: whole.w,
-          h: whole.h,
-          cx: (slot.left + slot.right) / 2,
-          cy: (slot.bottom + slot.top) / 2,
-          fill: '#8d8d8d',
-          weight: 500,
-          leaderFrom: null,
-        }));
-      }
-      continue;
-    }
     const fittedInside = slot.width >= 80 && slot.height >= 36
       ? fitText(text, slot.width, slot.height, mmPerPx, 13, 8)
       : null;
@@ -247,23 +224,7 @@ export function planAnnotations({ panels, widthMm, heightMm, mmPerPx }) {
   placeSide(pending.down, 'down', panels, labels, leaders);
   placeAxes(labels, panels, widthMm, heightMm, mmPerPx);
 
-  return {
-    labels,
-    leaders,
-    wholeHidden: wholePanels > 0 && wholeShown < wholePanels,
-  };
-}
-
-/** Two lines, «1000» / «×600», down to 8 px. Below that the label is omitted. */
-function fitWhole(slot, mmPerPx) {
-  if (slot.width < 48 || slot.height < 28) return null;
-  const lines = ['1000', '×600'];
-  for (let font = 12; font >= 8; font -= 1) {
-    const w = Math.max(...lines.map((line) => textWidth(line, font, mmPerPx)));
-    const h = textHeight(font, lines.length, mmPerPx);
-    if (w <= slot.width && h <= slot.height) return { font, w, h, lines };
-  }
-  return null;
+  return { labels, leaders };
 }
 
 function placeSide(items, side, panels, labels, leaders) {
