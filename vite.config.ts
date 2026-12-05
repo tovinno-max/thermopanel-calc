@@ -129,21 +129,32 @@ function testAppSource() {
   if (app.includes('String(panel.cutLeft)')) throw new Error('scrap dimensions still present');
   return `${app}
 function drawInsideDimension(svg, dim, mmPerPx) {
+  const color = dim.color || DIM;
   for (const line of dim.lines) {
     svgEl('line', {
       x1: line.x1,
       y1: -line.y1,
       x2: line.x2,
       y2: -line.y2,
-      stroke: DIM,
+      stroke: color,
       'stroke-width': 1.15,
       'vector-effect': 'non-scaling-stroke',
     }, svg);
   }
-  if (!(dim.arrowPx > 0)) return;
-  const angle = Math.atan2(-(dim.y2 - dim.y1), dim.x2 - dim.x1);
-  addArrow(svg, dim.x2, -dim.y2, angle, dim.arrowPx, mmPerPx);
-  addArrow(svg, dim.x1, -dim.y1, angle + Math.PI, dim.arrowPx, mmPerPx);
+  const len = (dim.arrowPx || 0) * mmPerPx;
+  if (!(len > 0)) return;
+  for (const tip of dim.arrowTips || []) {
+    const cos = Math.cos(tip.angle);
+    const sin = Math.sin(tip.angle);
+    const bx = tip.x - cos * len;
+    const by = -tip.y - sin * len;
+    const ox = -sin * len * 0.42;
+    const oy = cos * len * 0.42;
+    svgEl('polygon', {
+      points: \`\${tip.x},\${-tip.y} \${bx + ox},\${by + oy} \${bx - ox},\${by - oy}\`,
+      fill: color,
+    }, svg);
+  }
 }
 `;
 }

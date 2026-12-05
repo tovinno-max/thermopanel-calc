@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layoutWall, metersToMm, panelsWithMargin } from '../v2/layout.js';
-import { dimensionConflicts, planAnnotations } from './labels.mjs';
+import { boxesOverlap, planAnnotations } from './labels.mjs';
 
 test('10×3 at +140 mm and 6×3 still total 103 panels and 109 to order', () => {
   const wide = layoutWall(metersToMm(10), metersToMm(3), 140, 0);
@@ -10,58 +10,7 @@ test('10×3 at +140 mm and 6×3 still total 103 panels and 109 to order', () => 
   assert.equal(panelsWithMargin(wide.total) + panelsWithMargin(narrow.total), 109);
 });
 
-test('edge pieces are dimensioned inside the wall from the whole-side end to the cut', () => {
-  const widthMm = metersToMm(10);
-  const heightMm = metersToMm(3);
-  const layout = layoutWall(widthMm, heightMm, -114, 496);
-  const plan = planAnnotations({ panels: layout.panels, widthMm, heightMm, mmPerPx: 1000 / 92 });
-  const failures = [];
-  let horizontal = 0;
-  let vertical = 0;
-
-  for (const panel of layout.panels) {
-    if (!panel.cut) continue;
-    if (panel.cutLeft > 0 || panel.cutRight > 0) {
-      const dim = plan.dimensions.find((item) => item.axis === 'x' && item.value === panel.remainW
-        && item.x1 >= -0.5 && item.x2 <= widthMm + 0.5);
-      if (!dim) failures.push(`missing inside width ${panel.remainW} for panel x=${panel.x}`);
-      else horizontal += 1;
-    }
-    if (panel.cutTop > 0 || panel.cutBottom > 0) {
-      const dim = plan.dimensions.find((item) => item.axis === 'y' && item.value === panel.remainH);
-      if (!dim) failures.push(`missing inside height ${panel.remainH} for panel y=${panel.y}`);
-      else vertical += 1;
-    }
-  }
-
-  for (const dim of plan.dimensions) {
-    for (const line of dim.lines) {
-      for (const [x, y] of [[line.x1, line.y1], [line.x2, line.y2]]) {
-        if (x < -1 || x > widthMm + 1 || y < -1 || y > heightMm + 1) {
-          failures.push(`dimension ${dim.value} leaves the wall at ${x},${y}`);
-        }
-      }
-    }
-    if (dim.reference !== 'tooth-tip' && dim.reference !== 'course-end' && dim.reference !== 'end-face') {
-      failures.push(`unexpected reference ${dim.reference}`);
-    }
-  }
-
-  const visible = plan.labels.filter((label) => label.kind !== 'axis' && label.kind !== 'remain' || label.keep);
-  for (const label of plan.labels) {
-    if (label.kind === 'axis') continue;
-    if (label.kind === 'remain' && !label.keep) continue;
-    if (label.box.minX < -1 || label.box.maxX > widthMm + 1 || label.box.minY < -1 || label.box.maxY > heightMm + 1) {
-      failures.push(`"${label.text}" sits outside the wall`);
-    }
-  }
-
-  assert.ok(horizontal > 0 && vertical > 0, `expected both cuts, got h=${horizontal} v=${vertical}`);
-  assert.equal(failures.length, 0, failures.slice(0, 16).join('\n'));
-  assert.ok(visible.some((label) => label.kind === 'dim'));
-});
-
-test('dimension texts stay clear of each other, arrows and outlines on screen and in the PDF', () => {
+test('each edge piece has one dimension to the joint line, on screen and in the PDF', () => {
   const cases = [
     [10, 3, -114, 496],
     [10, 3, 140, 0],
@@ -80,22 +29,105 @@ test('dimension texts stay clear of each other, arrows and outlines on screen an
       const layout = layoutWall(widthMm, heightMm, offsetX, offsetY);
       const plan = planAnnotations({ panels: layout.panels, widthMm, heightMm, mmPerPx });
       const where = `${widthM}×${heightM} ${offsetX},${offsetY} ${name}`;
-      for (const problem of dimensionConflicts(plan, layout.panels, widthMm, heightMm, mmPerPx)) {
-        failures.push(`${where}: ${problem}`);
-      }
-      const heightCuts = layout.panels.some((panel) => panel.cutTop > 0 || panel.cutBottom > 0);
-      if (heightCuts) {
-        const vertical = plan.dimensions.filter((dim) => dim.axis === 'y');
-        if (vertical.length === 0) failures.push(`${where}: a cut row has no vertical dimension`);
-        for (const dim of vertical) {
-          const near = Math.abs(dim.label.cx - dim.x1) < dim.label.w + 40 * mmPerPx;
-          if (!near) failures.push(`${where}: vertical ${dim.value} floats away from its line`);
-        }
-      }
+      failures.push(...checkPlan(plan, layout.panels, widthMm, heightMm, where));
     }
   }
   assert.equal(failures.length, 0, [...new Set(failures)].slice(0, 24).join('\n'));
 });
+
+function checkPlan(plan, panels, widthMm, heightMm, where) {
+  const failures = [];
+  const dims = plan.dimensions;
+  const rows = new Map();
+  for (const panel of panels) {
+    const key = Math.round(panel.y);
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(panel);
+  }
+  for (const row of rows.values()) {
+    const tall = rowHeight(row, heightMm) >= 200;
+    const left = dims.filter((dim) => dim.side === 'left' && dim.rowY === row[0].y);
+    const right = dims.filter((dim) => dim.side === 'right' && dim.rowY === row[0].y);
+    if (tall) {
+      if (left.length !== (hasLeft(row, widthMm) ? 1 : 0)) {
+        failures.push(`${where}: row ${row[0].y} has ${left.length} left dimensions`);
+      }
+      if (right.length !== (hasRight(row, widthMm) ? 1 : 0)) {
+        failures.push(`${where}: row ${row[0].y} has ${right.length} right dimensions`);
+      }
+    } else if (left.length || right.length) {
+      failures.push(`${where}: thin row ${row[0].y} still has a horizontal dimension`);
+    }
+  }
+  const stray = dims.filter((dim) => dim.value === 11 || dim.value === 29);
+  if (stray.length) failures.push(`${where}: stray dimension ${stray.map((dim) => dim.value).join(',')}`);
+
+  for (const dim of dims) {
+    if (dim.side === 'left' && dim.value !== Math.round(dim.joint)) {
+      failures.push(`${where}: left ${dim.value} is not the joint distance ${dim.joint}`);
+    }
+    if (dim.side === 'right' && dim.value !== Math.round(widthMm - dim.joint)) {
+      failures.push(`${where}: right ${dim.value} is not the joint distance`);
+    }
+    if (dim.side === 'top' && dim.value !== Math.round(heightMm - dim.joint)) {
+      failures.push(`${where}: top height ${dim.value} is not ${heightMm - dim.joint}`);
+    }
+    if (dim.side === 'bottom' && dim.value !== Math.round(dim.joint)) {
+      failures.push(`${where}: bottom height ${dim.value} is not ${dim.joint}`);
+    }
+    if (dim.side === 'left' && !(dim.label.cx > dim.joint)) {
+      failures.push(`${where}: ${dim.value} is not beyond the joint`);
+    }
+    if (dim.side === 'right' && !(dim.label.cx < dim.joint)) {
+      failures.push(`${where}: ${dim.value} is not before the joint`);
+    }
+    if (dim.side === 'top' && !(dim.label.cy < dim.joint)) {
+      failures.push(`${where}: height ${dim.value} is not below the joint`);
+    }
+    if (dim.side === 'bottom' && !(dim.label.cy > dim.joint)) {
+      failures.push(`${where}: height ${dim.value} is not above the joint`);
+    }
+    if (dim.axis === 'x' && Math.abs(dim.label.cy - dim.y1) > 1) {
+      failures.push(`${where}: ${dim.value} is not on the extension of its line`);
+    }
+    if (dim.axis === 'y' && Math.abs(dim.label.cx - dim.x1) > 1) {
+      failures.push(`${where}: height ${dim.value} is not on the extension of its line`);
+    }
+    for (const tip of dim.arrowTips || []) {
+      if (tip.x <= 1.5 || tip.y <= 1.5 || tip.x >= widthMm - 1.5 || tip.y >= heightMm - 1.5) {
+        failures.push(`${where}: arrow of ${dim.value} lies on the wall outline`);
+      }
+    }
+  }
+  const labels = dims.map((dim) => dim.label);
+  for (let i = 0; i < labels.length; i += 1) {
+    for (let j = i + 1; j < labels.length; j += 1) {
+      if (boxesOverlap(labels[i].box, labels[j].box)) {
+        failures.push(`${where}: "${labels[i].text}" overlaps "${labels[j].text}"`);
+      }
+    }
+  }
+  if (labels.some((label) => label.text.includes('×'))) {
+    failures.push(`${where}: a size label is still drawn`);
+  }
+  return failures;
+}
+
+function hasLeft(row, widthMm) {
+  return row.some((panel) => panel.x < 0 && panel.x + 1000 > 125 && panel.x + 1000 < widthMm);
+}
+
+function hasRight(row, widthMm) {
+  return row.some((panel) => panel.x + 1000 > widthMm && widthMm - (panel.x + 125) > 125 && panel.x + 125 > 0);
+}
+
+function rowHeight(row, heightMm) {
+  let span = 0;
+  for (const panel of row) {
+    span = Math.max(span, Math.min(panel.y + 600, heightMm) - Math.max(panel.y, 0));
+  }
+  return span;
+}
 
 function pdfScale(widthMm, heightMm) {
   const contentW = widthMm + 2000;
@@ -103,10 +135,4 @@ function pdfScale(widthMm, heightMm) {
   const cssW = 1000;
   const cssH = Math.max(280, Math.round((cssW * contentH) / Math.max(contentW, 1)));
   return Math.max(contentW / cssW, contentH / cssH);
-}
-
-function crossesWall(box, widthMm, heightMm) {
-  const vertical = (x) => box.minX < x - 0.5 && box.maxX > x + 0.5 && box.maxY > 0 && box.minY < heightMm;
-  const horizontal = (y) => box.minY < y - 0.5 && box.maxY > y + 0.5 && box.maxX > 0 && box.minX < widthMm;
-  return vertical(0) || vertical(widthMm) || horizontal(0) || horizontal(heightMm);
 }
