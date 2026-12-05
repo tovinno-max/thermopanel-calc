@@ -92,14 +92,27 @@ async function drawWallPage(doc, wall, dateText, paintSvg) {
   }
   y += mm(4);
 
-  if (!wall.svg || !paintSvg) return;
+  const legend = wall.svg?.dataset?.wholeLegend === '1';
+  const legendH = legend ? mm(8) : 0;
+  if (!wall.svg || !paintSvg) {
+    if (legend) drawWholeLegend(doc, margin, pageH - margin);
+    return;
+  }
   const box = {
     x: margin,
     y,
     width: pageW - margin * 2,
-    height: Math.max(mm(40), pageH - margin - y),
+    height: Math.max(mm(40), pageH - margin - y - legendH),
   };
   await paintSvg(doc, wall.svg, box);
+  if (legend) drawWholeLegend(doc, margin, pageH - margin);
+}
+
+function drawWholeLegend(doc, x, y) {
+  doc.setFont('NotoSans', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text('Целая панель — 1000×600 мм', x, y);
 }
 
 function drawHeader(doc, pageW, dateText) {

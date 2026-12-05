@@ -67,6 +67,24 @@ function fitText(text, maxW, maxH, mmPerPx, preferred, minFont) {
   return null;
 }
 
+function itemBox(item) {
+  return {
+    minX: item.cx - item.w / 2,
+    maxX: item.cx + item.w / 2,
+    minY: item.cy - item.h / 2,
+    maxY: item.cy + item.h / 2,
+  };
+}
+
+function overlapItem(item, box) {
+  return boxesOverlap(itemBox(item), box);
+}
+
+function overlapAmount(item, box) {
+  const mine = itemBox(item);
+  return Math.max(0, Math.min(mine.maxX, box.maxX) - Math.max(mine.minX, box.minX));
+}
+
 function labelFrom(fields) {
   const { cx, cy, w, h } = fields;
   return {
@@ -130,14 +148,36 @@ export function planAnnotations({ panels, widthMm, heightMm, mmPerPx }) {
     pending[side === 'top' ? 'up' : side === 'bottom' ? 'down' : side].push(item);
   };
 
+  let wholePanels = 0;
+  let wholeShown = 0;
+
   for (const panel of panels) {
     const text = `${panel.remainW}×${panel.remainH}`;
     const slot = innerSlot(panel, widthMm, heightMm);
+    if (!panel.cut) {
+      wholePanels += 1;
+      const whole = fitWhole(slot, mmPerPx);
+      if (whole) {
+        wholeShown += 1;
+        labels.push(labelFrom({
+          kind: 'whole',
+          text: '1000×600',
+          lines: whole.lines,
+          fontPx: whole.font,
+          w: whole.w,
+          h: whole.h,
+          cx: (slot.left + slot.right) / 2,
+          cy: (slot.bottom + slot.top) / 2,
+          fill: '#8d8d8d',
+          weight: 500,
+          leaderFrom: null,
+        }));
+      }
+      continue;
+    }
     const fittedInside = slot.width >= 80 && slot.height >= 36
-      ? fitText(text, slot.width, slot.height, mmPerPx, panel.cut ? 13 : 12, 8)
+      ? fitText(text, slot.width, slot.height, mmPerPx, 13, 8)
       : null;
-    // A label that fills the safe band still paints over the teeth: the real
-    // glyphs are wider than the estimate. Keep a clear margin or move it out.
     const inside = fittedInside && fittedInside.w <= slot.width * 0.78 ? fittedInside : null;
     if (inside) {
       labels.push(labelFrom({
@@ -207,7 +247,23 @@ export function planAnnotations({ panels, widthMm, heightMm, mmPerPx }) {
   placeSide(pending.down, 'down', panels, labels, leaders);
   placeAxes(labels, panels, widthMm, heightMm, mmPerPx);
 
-  return { labels, leaders };
+  return {
+    labels,
+    leaders,
+    wholeHidden: wholePanels > 0 && wholeShown < wholePanels,
+  };
+}
+
+/** Two lines, «1000» / «×600», down to 8 px. Below that the label is omitted. */
+function fitWhole(slot, mmPerPx) {
+  if (slot.width < 48 || slot.height < 28) return null;
+  const lines = ['1000', '×600'];
+  for (let font = 12; font >= 8; font -= 1) {
+    const w = Math.max(...lines.map((line) => textWidth(line, font, mmPerPx)));
+    const h = textHeight(font, lines.length, mmPerPx);
+    if (w <= slot.width && h <= slot.height) return { font, w, h, lines };
+  }
+  return null;
 }
 
 function placeSide(items, side, panels, labels, leaders) {
@@ -226,34 +282,35 @@ function placeSide(items, side, panels, labels, leaders) {
   });
   for (const group of grouped) {
     group.sort((a, b) => (a.kind === 'dim' ? -1 : 1));
-    const total = group.reduce((sum, item) => sum + (horizontal ? item.h : item.w), 0) + GAP * (group.length - 1);
-    const center = horizontal ? group[0].anchor.y : group[0].anchor.x;
-    let cursor = center - total / 2;
-    for (const item of group) {
-      const size = horizontal ? item.h : item.w;
-      const mid = cursor + size / 2;
-      if (horizontal) item.cy = mid;
-      else item.cx = mid;
-      cursor += size + GAP;
-    }
-  }
-  for (let iter = 0; iter < 6; iter += 1) {
-    let moved = false;
-    for (let index = 1; index < grouped.length; index += 1) {
-      const previous = grouped[index - 1];
-      const current = grouped[index];
-      const previousMax = Math.max(...previous.map((item) => (horizontal ? item.cy + item.h / 2 : item.cx + item.w / 2)));
-      const currentMin = Math.min(...current.map((item) => (horizontal ? item.cy - item.h / 2 : item.cx - item.w / 2)));
-      if (currentMin < previousMax + GAP) {
-        const shift = previousMax + GAP - currentMin;
-        for (const item of current) {
-          if (horizontal) item.cy += shift;
-          else item.cx += shift;
-        }
-        moved = true;
+    if (horizontal) {
+      const y = (group.find((item) => item.kind === 'dim') ?? group[0]).anchor.y;
+      for (const item of group) item.cy = y;
+    } else {
+      const total = group.reduce((sum, item) => sum + item.w, 0) + GAP * (group.length - 1);
+      const center = group[0].anchor.x;
+      let cursor = center - total / 2;
+      for (const item of group) {
+        item.cx = cursor + item.w / 2;
+        cursor += item.w + GAP;
       }
     }
-    if (!moved) break;
+  }
+  if (!horizontal) {
+    for (let iter = 0; iter < 6; iter += 1) {
+      let moved = false;
+      for (let index = 1; index < grouped.length; index += 1) {
+        const previous = grouped[index - 1];
+        const current = grouped[index];
+        const previousMax = Math.max(...previous.map((item) => item.cx + item.w / 2));
+        const currentMin = Math.min(...current.map((item) => item.cx - item.w / 2));
+        if (currentMin < previousMax + GAP) {
+          const shift = previousMax + GAP - currentMin;
+          for (const item of current) item.cx += shift;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
   }
 
   let edge;
@@ -262,17 +319,64 @@ function placeSide(items, side, panels, labels, leaders) {
   else if (side === 'up') edge = Math.max(...panels.map((panel) => panel.tipTop)) + PAD;
   else edge = Math.min(...panels.map((panel) => panel.tipBottom)) - PAD;
 
+  for (const group of grouped) {
+    if (side === 'left' || side === 'right') {
+      let cursor = edge;
+      for (const item of group) {
+        item.cx = side === 'left' ? cursor - item.w / 2 : cursor + item.w / 2;
+        cursor = side === 'left' ? cursor - item.w - GAP : cursor + item.w + GAP;
+      }
+    }
+  }
+
+  if (side === 'left' || side === 'right') {
+    for (let iter = 0; iter < 12; iter += 1) {
+      let moved = false;
+      for (const item of items) {
+        for (const other of labels) {
+          if (!overlapItem(item, other.box)) continue;
+          const shift = overlapAmount(item, other.box) + GAP;
+          item.cx += side === 'left' ? -shift : shift;
+          moved = true;
+        }
+        for (const other of items) {
+          if (other === item || !overlapItem(item, itemBox(other))) continue;
+          const closer = side === 'left' ? item.cx > other.cx + 0.1 : item.cx < other.cx - 0.1;
+          if (closer) continue;
+          if (Math.abs(item.cx - other.cx) <= 0.1 && items.indexOf(item) < items.indexOf(other)) continue;
+          const shift = overlapAmount(item, itemBox(other)) + GAP;
+          item.cx += side === 'left' ? -shift : shift;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
+  const nearest = new Set();
+  for (const group of grouped) {
+    if (side === 'left') nearest.add(group.reduce((a, b) => (a.cx > b.cx ? a : b)));
+    else if (side === 'right') nearest.add(group.reduce((a, b) => (a.cx < b.cx ? a : b)));
+    else nearest.add(group[0]);
+  }
+
   for (const item of items) {
-    if (side === 'left') item.cx = edge - item.w / 2;
-    else if (side === 'right') item.cx = edge + item.w / 2;
-    else if (side === 'up') item.cy = edge + item.h / 2;
-    else item.cy = edge - item.h / 2;
+    if (side === 'up') item.cy = edge + item.h / 2;
+    else if (side === 'down') item.cy = edge - item.h / 2;
     const placed = labelFrom(item);
     labels.push(placed);
+    if ((side === 'left' || side === 'right') && !nearest.has(item)) continue;
     const from = item.anchor;
-    const end = leaderEnd(placed.box, from);
-    if (Math.hypot(end.x - from.x, end.y - from.y) > 6) {
-      leaders.push({ x1: from.x, y1: from.y, x2: end.x, y2: end.y });
+    if (side === 'left' || side === 'right') {
+      const endX = side === 'left' ? placed.box.maxX : placed.box.minX;
+      if (Math.abs(endX - from.x) > 6) {
+        leaders.push({ x1: from.x, y1: placed.cy, x2: endX, y2: placed.cy });
+      }
+    } else {
+      const endY = side === 'up' ? placed.box.minY : placed.box.maxY;
+      if (Math.abs(endY - from.y) > 6) {
+        leaders.push({ x1: placed.cx, y1: from.y, x2: placed.cx, y2: endY });
+      }
     }
   }
 }

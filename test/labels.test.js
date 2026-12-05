@@ -80,6 +80,49 @@ test('label boxes stay apart and off the panel outline and the red line', () => 
   assert.equal(failures.length, 0, failures.slice(0, 12).join('\n'));
 });
 
+test('a fitted 10×3 wall still names every whole panel', () => {
+  const widthMm = metersToMm(10);
+  const heightMm = metersToMm(3);
+  const layout = layoutWall(widthMm, heightMm, 140, 0);
+  const whole = layout.panels.filter((panel) => !panel.cut);
+  assert.ok(whole.length > 0);
+  const screen = fitScale(widthMm, heightMm, 1184, 497);
+  const pdf = fitScale(widthMm, heightMm, 1000, 350);
+  for (const [name, mmPerPx] of [['screen', screen], ['pdf', pdf]]) {
+    const plan = planAnnotations({ panels: layout.panels, widthMm, heightMm, mmPerPx });
+    const labels = plan.labels.filter((label) => label.kind === 'whole');
+    assert.equal(labels.length, whole.length, `${name} whole labels ${labels.length} of ${whole.length}`);
+    assert.equal(plan.wholeHidden, false);
+    for (const label of labels) {
+      assert.equal(label.text, '1000×600');
+      assert.ok(label.fontPx >= 8, `${name} font ${label.fontPx}`);
+      const host = whole.find((panel) => label.cx > panel.x + 125 && label.cx < panel.x + 875);
+      assert.ok(host, `${name} label outside the 750 mm band`);
+      for (const panel of layout.panels) {
+        const outline = outlineOf(panel.orientation);
+        for (let k = 0; k < outline.length; k += 1) {
+          const [x1, y1] = outline[k];
+          const [x2, y2] = outline[(k + 1) % outline.length];
+          assert.equal(boxHitsSegment(
+            label.box,
+            panel.x + x1,
+            panel.y + y1,
+            panel.x + x2,
+            panel.y + y2,
+          ), false);
+        }
+      }
+    }
+    for (const leader of plan.leaders) {
+      if (leader.x1 < 0 && leader.x2 < 0) assert.equal(leader.y1, leader.y2);
+    }
+  }
+});
+
+function fitScale(widthMm, heightMm, cssW, cssH) {
+  return Math.max((widthMm + 2000) / cssW, (heightMm + 1200) / cssH);
+}
+
 function crossesWall(box, widthMm, heightMm) {
   const vertical = (x) => box.minX < x && box.maxX > x && box.maxY > 0 && box.minY < heightMm;
   const horizontal = (y) => box.minY < y && box.maxY > y && box.maxX > 0 && box.minX < widthMm;
