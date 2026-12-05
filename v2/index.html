@@ -18,22 +18,25 @@
         <p class="eyebrow"><a href="../">К версии 1</a></p>
         <h1>Раскладка термопанелей</h1>
         <p class="lead">
-          Панель 1000×600 мм рисуется целиком. Красная линия — граница стены, всё за ней срезается.
-          Шаг по горизонтали 875 мм, высота ряда 600 мм. Нечётный ряд сдвинут на 500 мм, в ряду
-          ориентация чередуется поворотом на 180°. Подрезанная панель входит в заказ целиком.
+          Панель 1000×600 мм целиком, красная линия — край стены. Шаг 875 мм, ряд 600 мм, нечётный
+          ряд сдвинут на 500 мм. Подрезанная панель входит в заказ целиком.
         </p>
       </header>
 
       <section id="summary" class="summary" aria-label="Итого по всем стенам"></section>
       <p id="hint" class="hint"></p>
-      <ul class="legend">
-        <li><i class="swatch panel"></i> Панель целиком</li>
-        <li><i class="swatch wall"></i> Граница стены</li>
-        <li><i class="swatch dim"></i> Сколько срезать, мм</li>
-        <li><i class="swatch axis"></i> Деления по краю — метры</li>
-      </ul>
 
       <div id="walls"></div>
+      <details class="more">
+        <summary>Как устроены чертёж и смещение</summary>
+        <p id="period"></p>
+        <ul class="legend">
+          <li><i class="swatch panel"></i> Панель целиком</li>
+          <li><i class="swatch wall"></i> Граница стены</li>
+          <li><i class="swatch dim"></i> Сколько срезать, мм</li>
+          <li><i class="swatch axis"></i> Деления по краю — метры</li>
+        </ul>
+      </details>
       <p class="actions">
         <button type="button" id="add">Добавить стену</button>
       </p>

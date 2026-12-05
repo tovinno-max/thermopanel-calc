@@ -65,11 +65,21 @@ h1 {
 }
 
 .summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 8px;
-  margin-top: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  margin-top: 12px;
+  padding: 8px 0;
+  background: var(--bg);
 }
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 6px;
+}
+
+.copy { width: 100%; margin-top: 8px; }
 
 .summary div, .stats div {
   min-width: 0;
@@ -159,11 +169,36 @@ h1 {
 }
 
 .tools {
+  position: sticky;
+  top: 86px;
+  z-index: 6;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
   margin-top: 10px;
+  padding: 6px 0;
+  background: #fff;
+}
+
+.view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.view-controls .text-btn {
+  min-width: 44px;
+  padding: 0 12px;
+  font-weight: 650;
+}
+
+.gesture {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.3;
 }
 
 .step {
@@ -240,10 +275,13 @@ h1 {
 
 .text-btn, .actions button, .remove { padding: 0 14px; }
 
-.remove { width: 100%; }
+.remove { width: 100%; white-space: nowrap; }
+
+.stage { position: relative; }
 
 .canvas-wrap {
-  margin-top: 10px;
+  height: 420px;
+  margin-top: 4px;
   border: 1px solid #cfcfcf;
   background: var(--canvas);
   overflow: hidden;
@@ -253,7 +291,7 @@ h1 {
 .drawing {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   background: var(--canvas);
   touch-action: none;
   user-select: none;
@@ -283,15 +321,129 @@ h1 {
 
 .actions { margin: 12px 0 0; }
 
-.actions button {
+.actions button, .copy {
   background: var(--ink);
   color: #fff;
   border-color: var(--ink);
   min-height: 44px;
 }
 
+.more { margin-top: 14px; color: var(--muted); font-size: 0.92rem; }
+
+.more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+
+body.fullscreen-open { overflow: hidden; }
+
+.wall.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  margin: 0;
+  border-radius: 0;
+  height: 100dvh;
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+}
+
+.wall.fullscreen .fields,
+.wall.fullscreen .stats { display: none; }
+
+.wall.fullscreen .stage {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+}
+
+.wall.fullscreen .tools {
+  top: auto;
+  bottom: 6px;
+  left: 6px;
+  right: 6px;
+  flex: none;
+}
+
+.wall.fullscreen .canvas-wrap {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+@media (max-width: 759px) {
+  .page { padding: 8px 10px 24px; }
+
+  .eyebrow { margin-bottom: 2px; }
+
+  h1 { font-size: 1.22rem; }
+
+  .lead, .hint { font-size: 0.8rem; margin-top: 4px; }
+
+  .summary { margin-top: 8px; padding: 4px 0 6px; }
+
+  .summary-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+
+  .summary div { padding: 4px 3px; }
+
+  .summary span { font-size: 0.62rem; }
+
+  .summary strong { font-size: 0.78rem; }
+
+  .copy { margin-top: 6px; }
+
+  .fields { grid-template-columns: 1fr 1fr auto; }
+
+  .fields .remove { grid-column: auto; width: auto; padding: 0 10px; }
+
+  .stage { margin-top: 8px; }
+
+  .tools {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    top: auto;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin: 0;
+    padding: 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  }
+
+  .nudges { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+  .nudge { flex-wrap: nowrap; gap: 4px; }
+
+  .counter { font-size: 0.82rem; }
+
+  .step legend { display: none; }
+
+  .hint { display: none; }
+}
+
+@media (max-width: 900px) and (orientation: landscape) {
+  .canvas-wrap { height: calc(100dvh - 132px); min-height: 180px; }
+
+  .tools { top: 64px; }
+}
+
 @media (min-width: 760px) {
   .page { padding: 20px 16px 48px; }
+
+  .stage { display: flex; flex-direction: column; }
+
+  .tools { top: 78px; order: -1; }
 
   h1 { font-size: 1.7rem; }
 

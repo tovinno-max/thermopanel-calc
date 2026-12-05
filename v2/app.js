@@ -23,21 +23,25 @@ const metreFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 
 const summaryEl = document.querySelector('#summary');
 const hintEl = document.querySelector('#hint');
+const periodEl = document.querySelector('#period');
 const wallsEl = document.querySelector('#walls');
 const addButton = document.querySelector('#add');
 
 const state = load();
-let drag = null;
 let saveTimer = 0;
+let lastRows = [];
+
+const pointers = new Map();
+let gesture = null;
 
 const xBounds = offsetBounds(PERIOD_X_MM);
 const yBounds = offsetBounds(PERIOD_Y_MM);
 hintEl.textContent =
-  `Тяните чертёж мышью или пальцем: листы едут, стена стоит на месте. ` +
-  `Стрелки сдвигают на выбранный шаг. Смещение округляется до миллиметра и укладывается в период ` +
-  `раскладки: по горизонтали ${xBounds.min}…${xBounds.max} мм (период ${PERIOD_X_MM} мм), ` +
-  `по вертикали ${yBounds.min}…${yBounds.max} мм (период ${PERIOD_Y_MM} мм, два ряда). ` +
-  `Та же картинка второй раз не показывается. Проёмы не вычитаются. Запас на заказ — 5%.`;
+  'Один палец или мышь двигает листы, стена стоит. Два пальца — масштаб и сдвиг картинки. Стрелки сдвигают на выбранный шаг.';
+periodEl.textContent =
+  `Смещение округляется до миллиметра и укладывается в период раскладки: по горизонтали ${xBounds.min}…${xBounds.max} мм ` +
+  `(период ${PERIOD_X_MM} мм), по вертикали ${yBounds.min}…${yBounds.max} мм (период ${PERIOD_Y_MM} мм, два ряда). ` +
+  `Та же картинка второй раз не показывается. Проёмы не вычитаются. Запас на заказ — 5%. На узком экране чертёж сразу открыт крупно, кнопка «Вся стена» показывает стену целиком.`;
 
 addButton.addEventListener('click', () => {
   state.walls.push({
@@ -58,6 +62,13 @@ addButton.addEventListener('click', () => {
 
 mount();
 window.addEventListener('resize', () => refresh());
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const open = document.querySelector('.wall.fullscreen');
+  if (!open) return;
+  const wall = state.walls.find((item) => item.id === open.dataset.id);
+  if (wall) toggleFull(open, wall);
+});
 
 function mount() {
   wallsEl.replaceChildren();
@@ -72,9 +83,9 @@ function mount() {
 }
 
 function refresh() {
-  const rows = state.walls.map(evaluate);
-  fillSummary(rows);
-  for (const row of rows) fillCard(row);
+  lastRows = state.walls.map(evaluate);
+  fillSummary(lastRows);
+  for (const row of lastRows) fillCard(row);
 }
 
 function evaluate(wall) {
@@ -109,6 +120,8 @@ function fillSummary(rows) {
     ['sum-order', 'К заказу, запас 5%', `${intFmt.format(order)} шт.`],
   ];
   summaryEl.replaceChildren();
+  const grid = document.createElement('div');
+  grid.className = 'summary-grid';
   for (const [id, label, value] of items) {
     const box = document.createElement('div');
     const name = document.createElement('span');
@@ -117,8 +130,62 @@ function fillSummary(rows) {
     number.id = id;
     number.textContent = value;
     box.append(name, number);
-    summaryEl.append(box);
+    grid.append(box);
   }
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'text-btn copy';
+  copy.id = 'copy-result';
+  copy.textContent = 'Скопировать итог';
+  copy.addEventListener('click', () => copySummary(copy));
+  summaryEl.append(grid, copy);
+}
+
+function resultText() {
+  const lines = [];
+  const ready = lastRows.filter((row) => row.area > 0 && !row.layout.overflow);
+  for (const row of ready) {
+    lines.push(
+      `${row.wall.name || 'Стена'}: ${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м`,
+    );
+    lines.push(`Площадь: ${formatArea(row.area)}`);
+    lines.push(`Панелей: ${row.layout.total} (целых ${row.layout.whole}, с подрезкой ${row.layout.cut})`);
+    lines.push(`Смещение: ${formatOffset(row.wall.offsetX)} мм, ${formatOffset(row.wall.offsetY)} мм`);
+    lines.push(`К заказу, запас 5%: ${row.order} шт.`);
+    lines.push('');
+  }
+  const area = ready.reduce((sum, row) => sum + row.area, 0);
+  const panels = ready.reduce((sum, row) => sum + row.layout.total, 0);
+  const whole = ready.reduce((sum, row) => sum + row.layout.whole, 0);
+  const cut = ready.reduce((sum, row) => sum + row.layout.cut, 0);
+  const order = ready.reduce((sum, row) => sum + row.order, 0);
+  lines.push('Итого');
+  lines.push(`Площадь: ${formatArea(area)}`);
+  lines.push(`Панелей: ${panels} (целых ${whole}, с подрезкой ${cut})`);
+  lines.push(`К заказу, запас 5%: ${order} шт.`);
+  return lines.join('\n');
+}
+
+async function copySummary(button) {
+  const text = resultText();
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.append(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+  }
+  const previous = button.textContent;
+  button.textContent = 'Скопировано';
+  window.setTimeout(() => {
+    button.textContent = previous;
+  }, 1600);
 }
 
 function wallCard(wall) {
@@ -158,7 +225,6 @@ function wallCard(wall) {
 
   const tools = document.createElement('div');
   tools.className = 'tools';
-  tools.append(stepControl(wall), nudgeControl(wall));
 
   const wrap = document.createElement('div');
   wrap.className = 'canvas-wrap';
@@ -167,6 +233,10 @@ function wallCard(wall) {
   svg.setAttribute('role', 'img');
   svg.tabIndex = 0;
   wrap.append(svg);
+  const gestureNote = document.createElement('p');
+  gestureNote.className = 'gesture';
+  gestureNote.textContent = '1 палец — листы, 2 пальца — масштаб и сдвиг вида';
+  tools.append(stepControl(wall), nudgeControl(wall), viewControl(wall, article, svg), gestureNote);
   bindDrag(svg, wall);
 
   const warn = document.createElement('p');
@@ -176,7 +246,10 @@ function wallCard(wall) {
   const stats = document.createElement('dl');
   stats.className = 'stats';
 
-  article.append(fields, tools, wrap, warn, stats);
+  const stage = document.createElement('div');
+  stage.className = 'stage';
+  stage.append(wrap, tools);
+  article.append(fields, stage, warn, stats);
   return article;
 }
 
@@ -193,10 +266,9 @@ function labeledInput(label, type, value, kind, onInput) {
     input.maxLength = 80;
     input.dataset.name = '1';
   } else {
+    input.type = 'text';
     input.inputMode = 'decimal';
-    input.min = '0';
-    input.max = '200';
-    input.step = '0.01';
+    input.enterKeyHint = 'done';
     input.dataset.meters = kind;
     input.addEventListener('wheel', () => input.blur(), { passive: true });
   }
@@ -238,11 +310,11 @@ function nudgeControl(wall) {
     nudgeRow(wall, [
       ['left', '←', -1, 0],
       ['right', '→', 1, 0],
-    ], 'ox', 'По горизонтали'),
+    ], 'ox', '↔'),
     nudgeRow(wall, [
       ['down', '↓', 0, -1],
       ['up', '↑', 0, 1],
-    ], 'oy', 'По вертикали'),
+    ], 'oy', '↕'),
   );
   const reset = document.createElement('button');
   reset.type = 'button';
@@ -286,51 +358,113 @@ function nudgeRow(wall, buttons, counterName, caption) {
   return row;
 }
 
+function viewControl(wall, article, svg) {
+  const box = document.createElement('div');
+  box.className = 'view-controls';
+  const buttons = [
+    ['zoom-out', '−', 'Мельче', () => zoomBy(wall, svg, 1.3)],
+    ['zoom-in', '+', 'Крупнее', () => zoomBy(wall, svg, 1 / 1.3)],
+    ['fit', 'Вся', 'Показать стену целиком', () => fitWall(wall)],
+    ['full', 'Экран', 'Открыть чертёж на весь экран', () => toggleFull(article, wall)],
+  ];
+  for (const [name, text, label, action] of buttons) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'text-btn';
+    button.dataset.view = name;
+    button.textContent = text;
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', action);
+    box.append(button);
+  }
+  return box;
+}
+
+function zoomBy(wall, svg, factor) {
+  ensureView(wall);
+  const fit = wall.view.fit || wall.view.mmPerPx || 10;
+  const next = clampMm(wall.view.mmPerPx * factor, fit);
+  const box = svg.getBoundingClientRect();
+  applyZoom(wall, svg, box.left + box.width / 2, box.top + box.height / 2, next, {
+    x: wall.view.focusX,
+    y: wall.view.focusY,
+  });
+  refresh();
+}
+
+function fitWall(wall) {
+  ensureView(wall);
+  wall.view.forceFit = true;
+  wall.view.userZoom = true;
+  refresh();
+}
+
+function toggleFull(article, wall) {
+  const open = !article.classList.contains('fullscreen');
+  for (const other of wallsEl.querySelectorAll('.wall.fullscreen')) {
+    other.classList.remove('fullscreen');
+  }
+  article.classList.toggle('fullscreen', open);
+  document.body.classList.toggle('fullscreen-open', open);
+  const button = article.querySelector('[data-view="full"]');
+  if (button) {
+    button.textContent = open ? 'Закрыть' : 'Экран';
+    button.setAttribute('aria-label', open ? 'Закрыть полный экран' : 'Открыть чертёж на весь экран');
+  }
+  window.requestAnimationFrame(() => refresh());
+  if (open) wall.view = wall.view || {};
+}
+
 function bindDrag(svg, wall) {
   svg.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    if (drag) return;
     event.preventDefault();
-    drag = {
-      id: event.pointerId,
-      svg,
-      wall,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      ox: wall.offsetX,
-      oy: wall.offsetY,
-      mmPerPx: mmPerPxOf(svg),
-    };
-    svg.classList.add('dragging');
-    if (event.pointerType === 'touch') document.documentElement.classList.add('drag-lock');
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, svg, wall });
     try {
       svg.setPointerCapture(event.pointerId);
     } catch {
       /* Synthetic events in tests have nothing to capture. */
     }
+    document.documentElement.classList.add('drag-lock');
+    svg.classList.add('dragging');
+    gesture = null;
+    beginGesture(svg, wall);
   }, { passive: false });
 
   svg.addEventListener('pointermove', (event) => {
-    if (!drag || drag.id !== event.pointerId) return;
+    const point = pointers.get(event.pointerId);
+    if (!point || point.svg !== svg) return;
     event.preventDefault();
-    const dx = (event.clientX - drag.clientX) * drag.mmPerPx;
-    const dy = -(event.clientY - drag.clientY) * drag.mmPerPx;
-    drag.wall.offsetX = drag.ox + dx;
-    drag.wall.offsetY = drag.oy + dy;
-    refresh();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    moveGesture(svg, wall);
   }, { passive: false });
 
   const end = (event) => {
-    if (!drag || drag.id !== event.pointerId) return;
-    drag.svg.classList.remove('dragging');
-    document.documentElement.classList.remove('drag-lock');
-    drag = null;
-    saveNow();
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    gesture = null;
+    const left = [...pointers.values()].filter((point) => point.svg === svg);
+    if (left.length === 0) {
+      svg.classList.remove('dragging');
+      if (pointers.size === 0) document.documentElement.classList.remove('drag-lock');
+      saveNow();
+      return;
+    }
+    beginGesture(svg, wall);
   };
   svg.addEventListener('pointerup', end);
   svg.addEventListener('pointercancel', end);
-  svg.addEventListener('lostpointercapture', end);
   svg.addEventListener('contextmenu', (event) => event.preventDefault());
+  svg.addEventListener('wheel', (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const fit = wall.view?.fit || wall.view?.mmPerPx || 10;
+    const next = clampMm((wall.view?.mmPerPx || fit) * (event.deltaY > 0 ? 1.12 : 1 / 1.12), fit);
+    const world = clientToWorld(svg, wall, event.clientX, event.clientY);
+    applyZoom(wall, svg, event.clientX, event.clientY, next, world);
+    refresh();
+  }, { passive: false });
   svg.addEventListener('keydown', (event) => {
     const step = {
       ArrowLeft: [-1, 0],
@@ -338,6 +472,11 @@ function bindDrag(svg, wall) {
       ArrowUp: [0, 1],
       ArrowDown: [0, -1],
     }[event.key];
+    if (event.key === 'Escape') {
+      const article = svg.closest('.wall');
+      if (article?.classList.contains('fullscreen')) toggleFull(article, wall);
+      return;
+    }
     if (!step) return;
     event.preventDefault();
     wall.offsetX += step[0] * wall.step;
@@ -345,6 +484,95 @@ function bindDrag(svg, wall) {
     refresh();
     saveNow();
   });
+}
+
+function pointsOn(svg) {
+  return [...pointers.values()].filter((point) => point.svg === svg);
+}
+
+function beginGesture(svg, wall) {
+  const pts = pointsOn(svg);
+  ensureView(wall);
+  if (pts.length >= 2) {
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+    const midX = (pts[0].x + pts[1].x) / 2;
+    const midY = (pts[0].y + pts[1].y) / 2;
+    gesture = {
+      mode: 'view',
+      dist,
+      midX,
+      midY,
+      mm: wall.view.mmPerPx,
+      world: clientToWorld(svg, wall, midX, midY),
+    };
+    return;
+  }
+  if (pts.length === 1) {
+    gesture = {
+      mode: 'sheets',
+      x: pts[0].x,
+      y: pts[0].y,
+      ox: wall.offsetX,
+      oy: wall.offsetY,
+      mm: wall.view.mmPerPx || mmPerPxOf(svg),
+    };
+  }
+}
+
+function moveGesture(svg, wall) {
+  const pts = pointsOn(svg);
+  if (!gesture) beginGesture(svg, wall);
+  if (!gesture) return;
+  if (gesture.mode === 'view' && pts.length >= 2) {
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+    const midX = (pts[0].x + pts[1].x) / 2;
+    const midY = (pts[0].y + pts[1].y) / 2;
+    const fit = wall.view.fit || gesture.mm;
+    const next = clampMm(gesture.mm * (gesture.dist / dist), fit);
+    applyZoom(wall, svg, midX, midY, next, gesture.world);
+    refresh();
+    return;
+  }
+  if (gesture.mode === 'sheets' && pts.length === 1) {
+    const dx = (pts[0].x - gesture.x) * gesture.mm;
+    const dy = -(pts[0].y - gesture.y) * gesture.mm;
+    wall.offsetX = gesture.ox + dx;
+    wall.offsetY = gesture.oy + dy;
+    refresh();
+  }
+}
+
+function applyZoom(wall, svg, clientX, clientY, mmPerPx, world) {
+  ensureView(wall);
+  wall.view.userZoom = true;
+  wall.view.forceFit = false;
+  wall.view.mmPerPx = mmPerPx;
+  const box = svg.getBoundingClientRect();
+  const px = clientX - (box.left + box.width / 2);
+  const py = clientY - (box.top + box.height / 2);
+  wall.view.focusX = world.x - px * mmPerPx;
+  wall.view.focusY = world.y + py * mmPerPx;
+}
+
+function clientToWorld(svg, wall, clientX, clientY) {
+  const box = svg.getBoundingClientRect();
+  const px = clientX - (box.left + box.width / 2);
+  const py = clientY - (box.top + box.height / 2);
+  const mm = wall.view?.mmPerPx || mmPerPxOf(svg);
+  return {
+    x: (wall.view?.focusX ?? 0) + px * mm,
+    y: (wall.view?.focusY ?? 0) - py * mm,
+  };
+}
+
+function ensureView(wall) {
+  if (!wall.view) wall.view = { mmPerPx: null, focusX: 0, focusY: 0, userZoom: false, forceFit: false, fit: 10 };
+  return wall.view;
+}
+
+function clampMm(value, fit) {
+  const coarsest = Math.max(2.4, fit * 1.15);
+  return Math.min(Math.max(value, 2.4), coarsest);
 }
 
 function mmPerPxOf(svg) {
@@ -391,8 +619,25 @@ function fillCard(row) {
     return;
   }
   warn.hidden = true;
-  drawLayout(svg, row);
+  const wrap = svg.parentElement;
+  if (article.classList.contains('fullscreen')) wrap.style.height = '';
+  else sizeCanvas(wrap);
+  const cssW = Math.max(240, svg.getBoundingClientRect().width || wrap.clientWidth || 320);
+  const cssH = Math.max(180, svg.getBoundingClientRect().height || wrap.clientHeight || 320);
+  drawLayout(svg, row, cssW, cssH);
   fillStats(article, { area, layout, order, wall });
+}
+
+function sizeCanvas(wrap) {
+  const narrow = window.innerWidth < 760;
+  const width = wrap.clientWidth || 320;
+  if (!narrow) {
+    wrap.style.height = `${Math.round(Math.max(420, Math.min(width * 0.42, 560)))}px`;
+    return;
+  }
+  const top = wrap.getBoundingClientRect().top;
+  const available = window.innerHeight - Math.max(0, top) - 20;
+  wrap.style.height = `${Math.round(Math.max(300, Math.min(available, 640)))}px`;
 }
 
 function fillStats(article, data) {
@@ -427,22 +672,14 @@ function fillStats(article, data) {
   }
 }
 
-function drawLayout(svg, row) {
-  const { widthMm, heightMm, layout } = row;
-  const cssWidth = Math.max(280, svg.getBoundingClientRect().width || svg.parentElement.clientWidth || 320);
-  const narrow = cssWidth < 640;
-  const padL = narrow ? 72 : 76;
-  const padR = narrow ? 76 : 92;
-  const padT = narrow ? 20 : 26;
-  const padB = narrow ? 36 : 46;
-  const contentW = widthMm + PANEL_W_MM * 2;
-  const contentH = heightMm + PANEL_H_MM * 2;
-  const inner = Math.max(120, cssWidth - padL - padR);
-  const mmPerPx = contentW / inner;
-  const viewW = contentW + (padL + padR) * mmPerPx;
-  const viewH = contentH + (padT + padB) * mmPerPx;
-  const originX = -PANEL_W_MM - padL * mmPerPx;
-  const top = heightMm + PANEL_H_MM + padT * mmPerPx;
+function drawLayout(svg, row, cssWidth, cssHeight) {
+  const { widthMm, heightMm, layout, wall } = row;
+  const narrow = cssWidth < 700;
+  const mmPerPx = frameView(wall, widthMm, heightMm, cssWidth, cssHeight, narrow);
+  const viewW = cssWidth * mmPerPx;
+  const viewH = cssHeight * mmPerPx;
+  const originX = wall.view.focusX - viewW / 2;
+  const top = wall.view.focusY + viewH / 2;
   svg.setAttribute('viewBox', `${originX} ${-top} ${viewW} ${viewH}`);
 
   svgEl('rect', {
@@ -555,15 +792,59 @@ function measureText(line, fontPx) {
   return line.length * fontPx * 0.72;
 }
 
+function frameView(wall, widthMm, heightMm, cssW, cssH, narrow) {
+  const view = ensureView(wall);
+  const contentW = widthMm + PANEL_W_MM * 2 + 700;
+  const contentH = heightMm + PANEL_H_MM * 2 + 500;
+  const fit = Math.max(contentW / cssW, contentH / cssH);
+  view.fit = fit;
+  if (view.forceFit) {
+    view.mmPerPx = fit;
+    view.focusX = widthMm / 2;
+    view.focusY = heightMm / 2;
+    view.forceFit = false;
+    view.userZoom = true;
+  } else if (!view.userZoom || view.mmPerPx == null) {
+    const readable = 1000 / 92;
+    if (narrow && fit > readable) {
+      view.mmPerPx = readable;
+      view.focusX = -380 + (cssW * readable) / 2;
+      view.focusY = heightMm / 2;
+    } else {
+      view.mmPerPx = fit;
+      view.focusX = widthMm / 2;
+      view.focusY = heightMm / 2;
+    }
+  }
+  view.mmPerPx = clampMm(view.mmPerPx, fit);
+  const halfW = (cssW * view.mmPerPx) / 2;
+  const halfH = (cssH * view.mmPerPx) / 2;
+  const minX = -PANEL_W_MM - 200;
+  const maxX = widthMm + PANEL_W_MM + 200;
+  const minY = -PANEL_H_MM - 160;
+  const maxY = heightMm + PANEL_H_MM + 160;
+  if (halfW * 2 < maxX - minX) {
+    view.focusX = Math.min(Math.max(view.focusX, minX + halfW), maxX - halfW);
+  } else {
+    view.focusX = widthMm / 2;
+  }
+  if (halfH * 2 < maxY - minY) {
+    view.focusY = Math.min(Math.max(view.focusY, minY + halfH), maxY - halfH);
+  } else {
+    view.focusY = heightMm / 2;
+  }
+  return view.mmPerPx;
+}
+
 function fitInside(text, maxW, maxH, preferred) {
   if (maxW < 18 || maxH < 12) return null;
-  for (let font = preferred; font >= 10; font -= 1) {
+  for (let font = preferred; font >= 11; font -= 1) {
     if (measureText(text, font) <= maxW && font <= maxH - 4) return { font, lines: [text] };
   }
   const bits = text.split('×');
   if (bits.length !== 2) return null;
   const lines = [bits[0], `×${bits[1]}`];
-  for (let font = preferred; font >= 10; font -= 1) {
+  for (let font = preferred; font >= 11; font -= 1) {
     const widest = Math.max(...lines.map((line) => measureText(line, font)));
     if (widest <= maxW && font * 2.35 <= maxH) return { font, lines };
   }
@@ -786,7 +1067,8 @@ function scheduleSave() {
 function saveNow() {
   window.clearTimeout(saveTimer);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ walls: state.walls }));
+    const walls = state.walls.map(({ view, ...wall }) => wall);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ walls }));
   } catch {
     /* Private mode can reject storage; the page still works. */
   }
