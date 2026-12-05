@@ -14,6 +14,7 @@ import {
   formatOffset,
   formatPdfDate,
   pdfFileName,
+  shouldOfferShare,
 } from '../v2/pdf-format.mjs';
 
 const fontBase64 = readFileSync(new URL('../v2/fonts/NotoSans-Regular.ttf', import.meta.url)).toString('base64');
@@ -56,6 +57,43 @@ function modelFrom(walls) {
     },
   };
 }
+
+test('desktop download does not go through the share sheet', () => {
+  const boot = readFileSync(new URL('../v2/pdf-boot.mjs', import.meta.url), 'utf8');
+  assert.match(boot, /if \(shouldOfferShare\(\)\)/);
+  assert.match(boot, /error\.name === 'AbortError'/);
+  assert.match(boot, /60_000/);
+  const shareAt = boot.indexOf('navigator.share');
+  const gateAt = boot.indexOf('shouldOfferShare()');
+  assert.ok(gateAt !== -1 && gateAt < shareAt);
+});
+
+test('the share sheet is only offered on a phone or tablet', () => {
+  const desktop = {
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    userAgentDataMobile: false,
+    pointerCoarse: false,
+    hover: true,
+  };
+  assert.equal(shouldOfferShare(desktop), false);
+  assert.equal(shouldOfferShare({ ...desktop, pointerCoarse: true, hover: true }), false);
+  assert.equal(shouldOfferShare({ ...desktop, userAgentDataMobile: true }), true);
+  assert.equal(shouldOfferShare({ ...desktop, pointerCoarse: true, hover: false }), true);
+  assert.equal(
+    shouldOfferShare({
+      ...desktop,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+    }),
+    true,
+  );
+  assert.equal(
+    shouldOfferShare({
+      ...desktop,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+    }),
+    true,
+  );
+});
 
 test('pdf file name and date use the calendar day', () => {
   assert.equal(pdfFileName(fixedDate), 'raskladka-termopanelei-2026-12-05.pdf');

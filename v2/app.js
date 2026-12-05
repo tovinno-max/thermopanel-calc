@@ -1240,27 +1240,54 @@ function includeAnnotations(svg, plan) {
   svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
 }
 
-let pdfLoader;
+let pdfModulePromise = null;
+
+function loadPdfModule() {
+  if (!pdfModulePromise) {
+    pdfModulePromise = import('./pdf.js').catch((error) => {
+      pdfModulePromise = null;
+      throw error;
+    });
+  }
+  return pdfModulePromise;
+}
 
 async function downloadPdf(button) {
   if (button.disabled) return;
+  document.getElementById('pdf-error')?.remove();
   const previous = button.textContent;
   button.disabled = true;
   button.textContent = 'Готовим PDF…';
   try {
-    pdfLoader ??= import('./pdf.js');
-    const pdf = await pdfLoader;
+    const pdf = await loadPdfModule();
     const bytes = await pdf.createLayoutPdf(pdfModel());
     await pdf.savePdfFile(bytes, pdf.pdfFileName(new Date()));
     button.textContent = 'PDF готов';
+    window.setTimeout(() => {
+      button.textContent = previous;
+      button.disabled = false;
+    }, 1600);
   } catch (error) {
     console.error(error);
-    button.textContent = 'Не удалось';
-  }
-  window.setTimeout(() => {
     button.textContent = previous;
     button.disabled = false;
-  }, 1600);
+    showPdfError(error);
+  }
+}
+
+function showPdfError(error) {
+  const actions = document.querySelector('.summary-actions');
+  if (!actions) return;
+  const note = document.createElement('p');
+  note.id = 'pdf-error';
+  note.className = 'pdf-error';
+  note.setAttribute('role', 'alert');
+  const message = error instanceof Error ? error.message.trim() : '';
+  const detail = message && message.length <= 160 && !message.includes('\n') ? message : '';
+  note.textContent = detail
+    ? `Не удалось создать PDF: ${detail}`
+    : 'Не удалось создать PDF. Нажмите «Скачать PDF» ещё раз.';
+  actions.append(note);
 }
 
 function pdfModel() {
