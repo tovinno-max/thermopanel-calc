@@ -20,30 +20,20 @@ function signature(result) {
   );
 }
 
-test('10×3 m at zero offset matches the v1 layout count', () => {
+test('10×3 m at zero offset counts every course that touches the wall', () => {
   const result = wall(10, 3);
   assert.equal(result.overflow, false);
   assert.equal(result.whole, 53);
-  assert.equal(result.cut, 7);
-  assert.equal(result.total, 60);
-  assert.equal(panelsWithMargin(result.total), 63);
-  assert.deepEqual(
-    result.panels.find((panel) => panel.column === 0 && panel.row === 0),
-    {
-      column: 0,
-      row: 0,
-      x: 0,
-      y: 0,
-      orientation: 'A',
-      cut: false,
-      cutLeft: 0,
-      cutRight: 0,
-      cutTop: 0,
-      cutBottom: 0,
-      remainW: 1000,
-      remainH: 600,
-    },
-  );
+  assert.equal(result.cut, 10);
+  assert.equal(result.total, 63);
+  assert.equal(panelsWithMargin(result.total), 67);
+  const origin = result.panels.find((panel) => panel.column === 0 && panel.row === 0);
+  assert.equal(origin.x, 0);
+  assert.equal(origin.y, 0);
+  assert.equal(origin.orientation, 'A');
+  assert.equal(origin.cut, false);
+  assert.equal(origin.remainW, 1000);
+  assert.equal(origin.remainH, 600);
   assert.equal(
     result.panels.find((panel) => panel.column === 1 && panel.row === 0)?.orientation,
     'B',
@@ -67,33 +57,40 @@ test('10×3 m at zero offset matches the v1 layout count', () => {
   assert.equal(oddRight.x, 9250);
   assert.equal(oddRight.cutRight, 250);
   assert.equal(oddRight.remainW, 750);
-  assert.equal(result.panels.some((panel) => panel.row === 0 && panel.column < 0), false);
+  const edge = result.panels.find((panel) => panel.row === 0 && panel.column === -1);
+  assert.ok(edge);
+  assert.equal(edge.x, -875);
+  assert.equal(edge.orientation, 'B');
+  assert.equal(edge.cut, true);
+  assert.equal(edge.remainW, 125);
+  assert.equal(edge.remainH, 525);
 });
 
-test('6×3 m at zero offset matches the v1 layout count', () => {
+test('6×3 m at zero offset counts the same extra left panels', () => {
   const result = wall(6, 3);
   assert.equal(result.whole, 30);
-  assert.equal(result.cut, 7);
-  assert.equal(result.total, 37);
-  assert.equal(panelsWithMargin(result.total), 39);
+  assert.equal(result.cut, 10);
+  assert.equal(result.total, 40);
+  assert.equal(panelsWithMargin(result.total), 42);
 });
 
-test('both example walls order 102 panels with a 5% margin', () => {
+test('both example walls order 109 panels with a 5% margin', () => {
   const first = wall(10, 3).total;
   const second = wall(6, 3).total;
-  assert.equal(first + second, 97);
-  assert.equal(panelsWithMargin(first) + panelsWithMargin(second), 102);
-  assert.equal(panelsWithMargin(first + second), 102);
+  assert.equal(first + second, 103);
+  assert.equal(panelsWithMargin(first) + panelsWithMargin(second), 109);
+  assert.equal(panelsWithMargin(first + second), 109);
 });
 
-test('a cut panel is still one panel, and every flag matches the rectangle', () => {
+test('a counted panel touches the wall, and a cut panel still counts as one', () => {
   const result = wall(10, 3);
   for (const panel of result.panels) {
-    const outside = panel.x < 0 || panel.y < 0 || panel.x + 1000 > 10_000 || panel.y + 600 > 3000;
-    assert.equal(panel.cut, outside);
     assert.ok(panel.remainW > 0 && panel.remainH > 0);
-    assert.equal(panel.remainW + panel.cutLeft + panel.cutRight, 1000);
-    assert.equal(panel.remainH + panel.cutBottom + panel.cutTop, 600);
+    if (!panel.cut) {
+      assert.equal(panel.cutLeft + panel.cutRight + panel.cutTop + panel.cutBottom, 0);
+      assert.equal(panel.remainW, 1000);
+      assert.equal(panel.remainH, 600);
+    }
   }
 });
 
@@ -106,8 +103,7 @@ function expectTop(result) {
   assert.equal(result.offsetY, 0);
   const tops = result.panels.filter((panel) => panel.cutTop > 0);
   const bottoms = result.panels.filter((panel) => panel.cutBottom > 0);
-  assert.ok(tops.length > 0);
-  assert.ok(tops.every((panel) => panel.cutTop === 200 && panel.remainH === 400));
+  assert.ok(tops.some((panel) => panel.cutTop === 200 && panel.remainH === 400));
   assert.equal(bottoms.length, 0);
 }
 

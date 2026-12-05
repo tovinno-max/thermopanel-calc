@@ -6,7 +6,9 @@ import {
   layoutWall,
   metersToMm,
   offsetBounds,
+  outlineOf,
   panelsWithMargin,
+  sideTipLocalY,
 } from './layout.js';
 
 const ICON = {
@@ -748,14 +750,15 @@ function drawLayout(svg, row, cssWidth, cssHeight) {
   }
 
   for (const panel of layout.panels) {
-    svgEl('rect', {
-      x: panel.x,
-      y: -(panel.y + PANEL_H_MM),
-      width: PANEL_W_MM,
-      height: PANEL_H_MM,
-      fill: '#fbfbfb',
+    const points = outlineOf(panel.orientation)
+      .map(([lx, ly]) => `${panel.x + lx},${-(panel.y + ly)}`)
+      .join(' ');
+    svgEl('polygon', {
+      points,
+      fill: '#f7f7f7',
       stroke: '#1a1a1a',
       'stroke-width': 1.15,
+      'stroke-linejoin': 'miter',
       'vector-effect': 'non-scaling-stroke',
     }, svg);
   }
@@ -817,16 +820,18 @@ function drawLayout(svg, row, cssWidth, cssHeight) {
     const xMid = (x0 + x1) / 2;
     const yMid = -((y0 + y1) / 2);
     if (panel.cutLeft > 0) {
-      drawDim(svg, panel.x, yMid, 0, yMid, String(panel.cutLeft), mmPerPx, reserve, 'left', widthMm, heightMm);
+      const yTip = -(panel.y + sideTipLocalY(panel.orientation, 'left'));
+      drawDim(svg, panel.tipLeft, yTip, 0, yTip, String(panel.cutLeft), mmPerPx, reserve, 'left', widthMm, heightMm);
     }
     if (panel.cutRight > 0) {
-      drawDim(svg, panel.x + PANEL_W_MM, yMid, widthMm, yMid, String(panel.cutRight), mmPerPx, reserve, 'right', widthMm, heightMm);
+      const yTip = -(panel.y + sideTipLocalY(panel.orientation, 'right'));
+      drawDim(svg, panel.tipRight, yTip, widthMm, yTip, String(panel.cutRight), mmPerPx, reserve, 'right', widthMm, heightMm);
     }
     if (panel.cutBottom > 0) {
-      drawDim(svg, xMid, -panel.y, xMid, 0, String(panel.cutBottom), mmPerPx, reserve, 'bottom', widthMm, heightMm);
+      drawDim(svg, xMid, -panel.tipBottom, xMid, 0, String(panel.cutBottom), mmPerPx, reserve, 'bottom', widthMm, heightMm);
     }
     if (panel.cutTop > 0) {
-      drawDim(svg, xMid, -(panel.y + PANEL_H_MM), xMid, -heightMm, String(panel.cutTop), mmPerPx, reserve, 'top', widthMm, heightMm);
+      drawDim(svg, xMid, -panel.tipTop, xMid, -heightMm, String(panel.cutTop), mmPerPx, reserve, 'top', widthMm, heightMm);
     }
   }
 }
@@ -1024,7 +1029,7 @@ function drawAxes(svg, widthMm, heightMm, mmPerPx, step, reserve, narrow) {
     }, svg);
     const content = formatMetres(x);
     const wPx = measureText(content, fontPx) + 6;
-    if (!reserve(x, below, wPx, fontPx + 4)) continue;
+    reserve(x, below, wPx, fontPx + 4);
     const text = svgEl('text', {
       x,
       y: below,
