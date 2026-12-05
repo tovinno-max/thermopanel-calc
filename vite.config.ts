@@ -125,6 +125,7 @@ function publishTest(dist: string) {
   cpSync(resolve('v2/favicon.svg'), resolve(dest, 'favicon.svg'));
   cpSync(resolve('test/fonts/OFL.txt'), resolve(dest, 'OFL.txt'));
   cpSync(resolve('test/labels.mjs'), resolve(dest, 'labels.js'));
+  cpSync(resolve('test/steps.mjs'), resolve(dest, 'steps.js'));
   writeFileSync(resolve(dest, 'app.js'), testAppSource());
 }
 
@@ -172,6 +173,9 @@ function testAsset(path: string): { body: string; type: string } | null {
   }
   if (path === `${root}/labels.js`) {
     return { body: readFileSync(resolve('test/labels.mjs'), 'utf8'), type: types['.js'] };
+  }
+  if (path === `${root}/steps.js`) {
+    return { body: readFileSync(resolve('test/steps.mjs'), 'utf8'), type: types['.js'] };
   }
   if (path === `${root}/favicon.svg`) {
     return { body: readFileSync(resolve('v2/favicon.svg'), 'utf8'), type: types['.svg'] };
