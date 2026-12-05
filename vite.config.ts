@@ -106,7 +106,24 @@ function testAppSource() {
     '  }',
     '',
   ].join('\n');
-  const injected = `${paint}  for (const dim of plan.dimensions ?? []) drawInsideDimension(svg, dim, mmPerPx);\n`;
+  const injected = [
+    '  for (const dim of plan.dimensions ?? []) drawInsideDimension(svg, dim, mmPerPx);',
+    '  for (const label of plan.labels) {',
+    '    if (label.halo) {',
+    '      svgEl(\'rect\', {',
+    '        x: label.box.minX,',
+    '        y: -label.box.maxY,',
+    '        width: label.box.maxX - label.box.minX,',
+    '        height: label.box.maxY - label.box.minY,',
+    '        rx: 3 * mmPerPx,',
+    '        fill: \'#ffffff\',',
+    '        stroke: \'none\',',
+    '      }, svg);',
+    '    }',
+    '    paintLines(svg, label.cx, -label.cy, label.lines, label.fontPx, mmPerPx, label.fill, label.weight);',
+    '  }',
+    '',
+  ].join('\n');
   if (!app.includes(paint)) throw new Error('label paint not found');
   app = app.replace(paint, injected);
   if (app.includes('String(panel.cutLeft)')) throw new Error('scrap dimensions still present');

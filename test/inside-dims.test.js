@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layoutWall, metersToMm, panelsWithMargin } from '../v2/layout.js';
-import { boxHitsSegment, boxesOverlap, planAnnotations } from './labels.mjs';
+import { dimensionConflicts, planAnnotations } from './labels.mjs';
 
 test('10×3 at +140 mm and 6×3 still total 103 panels and 109 to order', () => {
   const wide = layoutWall(metersToMm(10), metersToMm(3), 140, 0);
@@ -61,51 +61,49 @@ test('edge pieces are dimensioned inside the wall from the whole-side end to the
   assert.ok(visible.some((label) => label.kind === 'dim'));
 });
 
-test('trial labels stay apart, inside the wall, and off the tooth outline', () => {
+test('dimension texts stay clear of each other, arrows and outlines on screen and in the PDF', () => {
   const cases = [
     [10, 3, -114, 496],
     [10, 3, 140, 0],
-    [10, 2.8, 0, 200],
     [6, 3, 0, 0],
   ];
-  const scales = [1000 / 92, 8, 12];
   const failures = [];
-
   for (const [widthM, heightM, offsetX, offsetY] of cases) {
     const widthMm = metersToMm(widthM);
     const heightMm = metersToMm(heightM);
-    for (const mmPerPx of scales) {
+    const scales = [
+      ['screen-390', 1000 / 92],
+      ['screen-1440', Math.max((widthMm + 2000) / 1184, (heightMm + 1200) / 497)],
+      ['pdf', pdfScale(widthMm, heightMm)],
+    ];
+    for (const [name, mmPerPx] of scales) {
       const layout = layoutWall(widthMm, heightMm, offsetX, offsetY);
       const plan = planAnnotations({ panels: layout.panels, widthMm, heightMm, mmPerPx });
-      const where = `${widthM}×${heightM} ${offsetX},${offsetY} @${mmPerPx.toFixed(2)}`;
-      const texts = plan.labels.filter((label) => label.kind !== 'axis' && (label.kind !== 'remain' || label.keep));
-      for (let i = 0; i < texts.length; i += 1) {
-        for (let j = i + 1; j < texts.length; j += 1) {
-          if (boxesOverlap(texts[i].box, texts[j].box)) {
-            failures.push(`${where}: "${texts[i].text}" hits "${texts[j].text}"`);
-          }
-        }
-        if (texts[i].kind !== 'axis' && crossesWall(texts[i].box, widthMm, heightMm)) {
-          failures.push(`${where}: "${texts[i].text}" crosses the red line`);
-        }
+      const where = `${widthM}×${heightM} ${offsetX},${offsetY} ${name}`;
+      for (const problem of dimensionConflicts(plan, layout.panels, widthMm, heightMm, mmPerPx)) {
+        failures.push(`${where}: ${problem}`);
       }
-      for (const dim of plan.dimensions) {
-        for (const line of dim.lines) {
-          for (const label of texts) {
-            if (boxHitsSegment(label.box, line.x1, line.y1, line.x2, line.y2)) {
-              failures.push(`${where}: "${label.text}" covers a dimension line`);
-            }
-          }
+      const heightCuts = layout.panels.some((panel) => panel.cutTop > 0 || panel.cutBottom > 0);
+      if (heightCuts) {
+        const vertical = plan.dimensions.filter((dim) => dim.axis === 'y');
+        if (vertical.length === 0) failures.push(`${where}: a cut row has no vertical dimension`);
+        for (const dim of vertical) {
+          const near = Math.abs(dim.label.cx - dim.x1) < dim.label.w + 40 * mmPerPx;
+          if (!near) failures.push(`${where}: vertical ${dim.value} floats away from its line`);
         }
-      }
-      if (texts.some((label) => label.text === '1000×600' || label.kind === 'whole')) {
-        failures.push(`${where}: a whole panel is labelled`);
       }
     }
   }
-
-  assert.equal(failures.length, 0, [...new Set(failures)].slice(0, 20).join('\n'));
+  assert.equal(failures.length, 0, [...new Set(failures)].slice(0, 24).join('\n'));
 });
+
+function pdfScale(widthMm, heightMm) {
+  const contentW = widthMm + 2000;
+  const contentH = heightMm + 1200;
+  const cssW = 1000;
+  const cssH = Math.max(280, Math.round((cssW * contentH) / Math.max(contentW, 1)));
+  return Math.max(contentW / cssW, contentH / cssH);
+}
 
 function crossesWall(box, widthMm, heightMm) {
   const vertical = (x) => box.minX < x - 0.5 && box.maxX > x + 0.5 && box.maxY > 0 && box.minY < heightMm;

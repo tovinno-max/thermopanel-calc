@@ -30,15 +30,13 @@ export function planAnnotations({ panels, widthMm, heightMm, mmPerPx }) {
         dimLabels.push(dim.label);
       }
     }
-    const remain = remainLabel(panel, widthMm, heightMm, mmPerPx);
-    if (remain) dimLabels.push(remain);
   }
   for (const dim of rowHeights(panels, widthMm, heightMm, mmPerPx)) {
     dimensions.push(dim);
     dimLabels.push(dim.label);
   }
 
-  layoutDimText(dimensions, widthMm, heightMm, mmPerPx);
+  placeLabels(dimensions, panels, widthMm, heightMm, mmPerPx);
   const settled = settle(dimLabels, dimensions, panels, widthMm, heightMm, mmPerPx);
   const labels = [
     ...settled.filter((label) => label.kind !== 'remain' || label.keep),
@@ -65,16 +63,10 @@ function horizontalDimension(panel, widthMm, heightMm, mmPerPx) {
   const yLine = offsetLine(yRef, band0, band1, mmPerPx);
   const text = String(value);
   const fontPx = 13;
-  const w = textWidth(text, fontPx, mmPerPx);
-  const h = textHeight(fontPx, mmPerPx);
-  const clearance = 10 * mmPerPx;
-  let cx = (x1 + x2) / 2;
-  let cy = clearSide(yLine, h, clearance, band0, band1, heightMm);
-  if (w >= (x2 - x1) - clearance) {
-    const inward = (x1 + x2) / 2 < widthMm / 2 ? 1 : -1;
-    cx = inward > 0 ? x2 + w / 2 + clearance : x1 - w / 2 - clearance;
-  }
-  const parked = clampCenter(cx, cy, w, h, widthMm, heightMm);
+  const pad = 2 * mmPerPx;
+  const w = textWidth(text, fontPx, mmPerPx) + pad * 2;
+  const h = textHeight(fontPx, mmPerPx) + pad * 2;
+  const parked = clampCenter((x1 + x2) / 2, yLine + h / 2 + 8 * mmPerPx, w, h, widthMm, heightMm);
   const lines = dimensionLines(x1, yLine, x2, yLine, yRef, parked.cx, w, false, mmPerPx, false, widthMm, heightMm);
   return {
     axis: 'x',
@@ -101,6 +93,7 @@ function horizontalDimension(panel, widthMm, heightMm, mmPerPx) {
       cy: parked.cy,
       fill: '#1a4e89',
       weight: 650,
+      halo: true,
     }),
   };
 }
@@ -115,9 +108,9 @@ function rowHeights(panels, widthMm, heightMm, mmPerPx) {
   }
   const dims = [];
   for (const group of groups.values()) {
-    const clean = group.find((panel) => panel.cutLeft === 0 && panel.cutRight === 0 && panel.remainW >= 400)
-      ?? group.reduce((best, panel) => (panel.remainW > best.remainW ? panel : best));
-    const dim = verticalDimension(clean, widthMm, heightMm, mmPerPx, null);
+    const edge = group.filter((panel) => panel.cutLeft > 0 || panel.cutRight > 0);
+    const host = (edge.length > 0 ? edge : group).slice().sort((a, b) => b.remainW - a.remainW)[0];
+    const dim = verticalDimension(host, widthMm, heightMm, mmPerPx, null);
     if (dim) dims.push(dim);
   }
   return dims;
@@ -138,19 +131,19 @@ function verticalDimension(panel, widthMm, heightMm, mmPerPx, horizontal) {
   const xFace = faceCenterX(panel, face, widthMm);
   const piece0 = Math.max(panel.x, 0);
   const piece1 = Math.min(panel.x + PANEL_W_MM, widthMm);
-  let xLine = piece0 + (piece1 - piece0) * 0.62;
-  xLine = Math.min(Math.max(xLine, 8 * mmPerPx), widthMm - 8 * mmPerPx);
+  const room = Math.max(piece1 - piece0, 1);
+  const inset = Math.min(16 * mmPerPx, room * 0.12);
+  let xLine = (piece0 + piece1) / 2;
+  if (panel.cutLeft > 0 && !(panel.cutRight > 0)) xLine = piece1 - inset;
+  else if (panel.cutRight > 0 && !(panel.cutLeft > 0)) xLine = piece0 + inset;
+  xLine = Math.min(Math.max(xLine, Math.max(piece0, 4)), Math.min(piece1, widthMm - 4));
   const text = String(value);
   const fontPx = 13;
-  const w = textWidth(text, fontPx, mmPerPx);
-  const h = textHeight(fontPx, mmPerPx);
-  const clearance = 10 * mmPerPx;
-  let cx = xLine + Math.sign(xLine - xFace || 1) * (w / 2 + clearance);
-  let cy = (y1 + y2) / 2;
-  if (h >= (y2 - y1) - clearance) {
-    cx = widthMm * 0.45;
-    cy = clearSide((y1 + y2) / 2, h, clearance, 0, heightMm, heightMm);
-  }
+  const pad = 2 * mmPerPx;
+  const w = textWidth(text, fontPx, mmPerPx) + pad * 2;
+  const h = textHeight(fontPx, mmPerPx) + pad * 2;
+  const cx = xLine + Math.sign((piece0 + piece1) / 2 - xLine || 1) * (w / 2 + 8 * mmPerPx);
+  const cy = (y1 + y2) / 2;
   const parked = clampCenter(cx, cy, w, h, widthMm, heightMm);
   const lines = dimensionLines(xLine, y1, xLine, y2, xFace, parked.cy, h, false, mmPerPx, true, widthMm, heightMm);
   return {
@@ -175,6 +168,7 @@ function verticalDimension(panel, widthMm, heightMm, mmPerPx, horizontal) {
       cy: parked.cy,
       fill: '#1a4e89',
       weight: 650,
+      halo: true,
     }),
   };
 }
@@ -310,6 +304,233 @@ function remainLabel(panel, widthMm, heightMm, mmPerPx) {
     weight: 650,
     keep: true,
   });
+}
+
+function placeLabels(dimensions, panels, widthMm, heightMm, mmPerPx) {
+  const gap = 8 * mmPerPx;
+  const outline = outlineSegments(panels);
+  const wide = dimensions.filter((dim) => dim.axis === 'x' && dim.x2 - dim.x1 >= dim.label.w + gap);
+  const narrow = dimensions.filter((dim) => dim.axis === 'x' && !wide.includes(dim));
+  const vertical = dimensions.filter((dim) => dim.axis === 'y');
+  const placed = [];
+  for (const dim of [...wide, ...vertical, ...narrow]) {
+    const spot = firstClearSpot(dim, placed, dimensions, outline, panels, widthMm, heightMm, mmPerPx);
+    moveLabel(dim.label, spot.cx, spot.cy, widthMm, heightMm);
+    if (spot.leader) {
+      const lead = leaderTo(dim, dim.label);
+      if (lead && segmentClear(lead, placed, outline, dimensions)) dim.lines.push(lead);
+    }
+    placed.push(dim.label);
+  }
+}
+
+function firstClearSpot(dim, placed, dimensions, outline, panels, widthMm, heightMm, mmPerPx) {
+  const gap = 8 * mmPerPx;
+  const label = dim.label;
+  const ax = dim.axis === 'x' ? (dim.x1 + dim.x2) / 2 : dim.x1;
+  const ay = dim.axis === 'y' ? (dim.y1 + dim.y2) / 2 : dim.y1;
+  const candidates = nearbyCandidates(dim, widthMm, heightMm, mmPerPx);
+  const rects = panels
+    .map((panel) => ({ panel, rect: safeRect(panel, widthMm, heightMm) }))
+    .filter((item) => item.rect.x1 - item.rect.x0 >= label.w && item.rect.y1 - item.rect.y0 >= label.h)
+    .sort((a, b) => distTo(a.rect, ax, ay) - distTo(b.rect, ax, ay));
+  for (const item of rects.slice(0, 6)) {
+    const { x0, x1, y0, y1 } = item.rect;
+    const cx0 = x0 + label.w / 2;
+    const cx1 = x1 - label.w / 2;
+    const cy0 = y0 + label.h / 2;
+    const cy1 = y1 - label.h / 2;
+    const cxs = unique([clamp(ax, cx0, cx1), cx0, cx1, (cx0 + cx1) / 2]);
+    const cys = unique([
+      clamp(ay + label.h / 2 + gap, cy0, cy1),
+      clamp(ay - label.h / 2 - gap, cy0, cy1),
+      (cy0 + cy1) / 2,
+      cy0,
+      cy1,
+    ]);
+    for (const cx of cxs) {
+      for (const cy of cys) {
+        const onPiece = dim.axis === 'x'
+          ? cx > dim.x1 && cx < dim.x2 && Math.abs(cy - dim.y1) < label.h * 1.4
+          : Math.abs(cx - dim.x1) < label.w * 1.6 && cy > dim.y1 && cy < dim.y2;
+        candidates.push({ cx, cy, leader: !onPiece });
+      }
+    }
+  }
+  let backup = null;
+  for (const spot of candidates) {
+    const next = moved(label, spot.cx, spot.cy, widthMm, heightMm);
+    if (!spotClear(next.box, placed, dimensions, outline, widthMm, heightMm, mmPerPx)) continue;
+    const lead = spot.leader ? leaderTo(dim, next) : null;
+    const leadOk = !spot.leader || (lead && segmentClear(lead, placed, outline, dimensions));
+    if (leadOk) return { cx: next.cx, cy: next.cy, leader: Boolean(spot.leader && lead) };
+    if (!backup) backup = { cx: next.cx, cy: next.cy, leader: false };
+  }
+  if (backup) return backup;
+  const fallback = moved(label, ax, ay, widthMm, heightMm);
+  return { cx: fallback.cx, cy: fallback.cy, leader: false };
+}
+
+function nearbyCandidates(dim, widthMm, heightMm, mmPerPx) {
+  const gap = 8 * mmPerPx;
+  const label = dim.label;
+  const spots = [];
+  if (dim.axis === 'y') {
+    for (const side of [1, -1]) {
+      const cx = dim.x1 + side * (label.w / 2 + gap);
+      for (let step = 0; step < 6; step += 1) {
+        const dy = label.h / 2 + gap + step * (label.h + gap);
+        spots.push({ cx, cy: dim.y1 - dy, leader: true });
+        spots.push({ cx, cy: dim.y2 + dy, leader: true });
+        spots.push({ cx, cy: (dim.y1 + dim.y2) / 2 + side * step * 4, leader: false });
+      }
+    }
+  } else {
+    const inward = (dim.x1 + dim.x2) / 2 < widthMm / 2 ? 1 : -1;
+    const anchor = inward > 0 ? dim.x2 : dim.x1;
+    for (let step = 0; step < 5; step += 1) {
+      const cx = anchor + inward * (label.w / 2 + gap + 140 + step * (label.w * 0.6));
+      for (const dy of [0, label.h + gap, -(label.h + gap)]) {
+        spots.push({ cx, cy: dim.y1 + dy, leader: true });
+      }
+    }
+  }
+  return spots;
+}
+
+function safeRect(panel, widthMm, heightMm) {
+  return {
+    x0: Math.max(panel.x + 150, 0),
+    x1: Math.min(panel.x + PANEL_W_MM - 150, widthMm),
+    y0: Math.max(panel.y + 36, 0),
+    y1: Math.min(panel.y + PANEL_H_MM - 36, heightMm),
+  };
+}
+
+function distTo(rect, x, y) {
+  const cx = Math.min(Math.max(x, rect.x0), rect.x1);
+  const cy = Math.min(Math.max(y, rect.y0), rect.y1);
+  return Math.hypot(cx - x, cy - y);
+}
+
+function unique(values) {
+  return values.filter((value, index) => values.findIndex((other) => Math.abs(other - value) < 1) === index);
+}
+
+function clamp(value, min, max) {
+  if (max < min) return (min + max) / 2;
+  return Math.min(Math.max(value, min), max);
+}
+
+function spotClear(box, placed, dimensions, outline, widthMm, heightMm, mmPerPx) {
+  if (!insideWall(box, widthMm, heightMm)) return false;
+  if (placed.some((label) => boxesOverlap(box, label.box))) return false;
+  if (outline.some((line) => boxHitsSegment(box, line.x1, line.y1, line.x2, line.y2))) return false;
+  for (const dim of dimensions) {
+    for (const line of dim.lines) {
+      if (boxHitsSegment(box, line.x1, line.y1, line.x2, line.y2)) return false;
+    }
+    for (const arrow of arrowBoxes(dim, mmPerPx)) {
+      if (boxesOverlap(box, arrow)) return false;
+    }
+  }
+  return true;
+}
+
+function segmentClear(line, placed, outline, dimensions) {
+  if (placed.some((label) => boxHitsSegment(label.box, line.x1, line.y1, line.x2, line.y2))) return false;
+  if (outline.some((edge) => segmentsCross(line, edge))) return false;
+  return !dimensions.some((dim) => dim.lines.some((other) => segmentsCross(line, other)));
+}
+
+function leaderTo(dim, label) {
+  const box = label.box;
+  const cx = (box.minX + box.maxX) / 2;
+  const cy = (box.minY + box.maxY) / 2;
+  let x1 = dim.axis === 'x' ? Math.min(Math.max(cx, dim.x1), dim.x2) : dim.x1;
+  let y1 = dim.axis === 'y' ? Math.min(Math.max(cy, dim.y1), dim.y2) : dim.y1;
+  const dx = cx - x1;
+  const dy = cy - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 8) return null;
+  let t = 1;
+  if (dx > 0) t = Math.min(t, (box.minX - x1) / dx);
+  else if (dx < 0) t = Math.min(t, (box.maxX - x1) / dx);
+  if (dy > 0) t = Math.min(t, (box.minY - y1) / dy);
+  else if (dy < 0) t = Math.min(t, (box.maxY - y1) / dy);
+  t = Math.max(0, t - 0.04);
+  return { x1, y1, x2: x1 + dx * t, y2: y1 + dy * t };
+}
+
+function segmentsCross(a, b) {
+  const d = (b.x2 - b.x1) * (a.y2 - a.y1) - (b.y2 - b.y1) * (a.x2 - a.x1);
+  if (Math.abs(d) < 1e-6) return false;
+  const ua = ((b.y1 - a.y1) * (b.x2 - b.x1) - (b.x1 - a.x1) * (b.y2 - b.y1)) / d;
+  const ub = ((b.y1 - a.y1) * (a.x2 - a.x1) - (b.x1 - a.x1) * (a.y2 - a.y1)) / d;
+  return ua > 0.02 && ua < 0.98 && ub > 0.02 && ub < 0.98;
+}
+
+function outlineSegments(panels) {
+  const lines = [];
+  for (const panel of panels) {
+    const outline = outlineOf(panel.orientation);
+    for (let index = 0; index < outline.length; index += 1) {
+      const [x1, y1] = outline[index];
+      const [x2, y2] = outline[(index + 1) % outline.length];
+      lines.push({ x1: panel.x + x1, y1: panel.y + y1, x2: panel.x + x2, y2: panel.y + y2 });
+    }
+  }
+  return lines;
+}
+
+export function arrowBoxes(dim, mmPerPx) {
+  if (!(dim.arrowPx > 0)) return [];
+  const len = dim.arrowPx * mmPerPx;
+  const dx = dim.x2 - dim.x1;
+  const dy = dim.y2 - dim.y1;
+  const mag = Math.hypot(dx, dy) || 1;
+  const ux = dx / mag;
+  const uy = dy / mag;
+  return [arrowBox(dim.x2, dim.y2, ux, uy, len), arrowBox(dim.x1, dim.y1, -ux, -uy, len)];
+}
+
+function arrowBox(tipx, tipy, ux, uy, len) {
+  const tailx = tipx - ux * len;
+  const taily = tipy - uy * len;
+  const px = -uy * len * 0.5;
+  const py = ux * len * 0.5;
+  const xs = [tipx, tailx + px, tailx - px];
+  const ys = [tipy, taily + py, taily - py];
+  return {
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+  };
+}
+
+export function dimensionConflicts(plan, panels, widthMm, heightMm, mmPerPx) {
+  const labels = plan.labels.filter((label) => label.kind === 'dim');
+  const failures = [];
+  for (let i = 0; i < labels.length; i += 1) {
+    for (let j = i + 1; j < labels.length; j += 1) {
+      if (boxesOverlap(labels[i].box, labels[j].box)) {
+        failures.push(`"${labels[i].text}" hits "${labels[j].text}"`);
+      }
+    }
+    if (hitsOutline(labels[i].box, panels)) failures.push(`"${labels[i].text}" hits an outline`);
+    for (const dim of plan.dimensions) {
+      for (const line of dim.lines) {
+        if (boxHitsSegment(labels[i].box, line.x1, line.y1, line.x2, line.y2)) {
+          failures.push(`"${labels[i].text}" hits a dimension line`);
+        }
+      }
+      for (const arrow of arrowBoxes(dim, mmPerPx)) {
+        if (boxesOverlap(labels[i].box, arrow)) failures.push(`"${labels[i].text}" hits an arrow`);
+      }
+    }
+  }
+  return failures;
 }
 
 function layoutDimText(dimensions, widthMm, heightMm, mmPerPx) {
