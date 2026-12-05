@@ -1,6 +1,6 @@
 import 'svg2pdf.js';
 import { buildLayoutPdf } from './pdf-doc.mjs';
-import { pdfFileName } from './pdf-format.mjs';
+import { pdfFileName, shouldOfferShare } from './pdf-format.mjs';
 
 const fontBase64 = __NOTO_SANS_BASE64__;
 
@@ -59,15 +59,35 @@ function normalizeSvg(svg, widthPt) {
 
 export async function savePdfFile(bytes, filename) {
   const blob = new Blob([bytes], { type: 'application/pdf' });
-  const file = new File([blob], filename, { type: 'application/pdf' });
-  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: filename });
-      return;
-    } catch (error) {
-      if (error && error.name === 'AbortError') return;
-    }
+  if (shouldOfferShare()) {
+    const shared = await sharePdfFile(blob, filename);
+    if (shared) return;
   }
+  downloadPdfBlob(blob, filename);
+}
+
+async function sharePdfFile(blob, filename) {
+  if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
+  const file = new File([blob], filename, { type: 'application/pdf' });
+  let allowed = false;
+  try {
+    allowed = navigator.canShare({ files: [file] });
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+  if (!allowed) return false;
+  try {
+    await navigator.share({ files: [file], title: filename });
+    return true;
+  } catch (error) {
+    if (error && error.name === 'AbortError') return true;
+    console.error(error);
+    return false;
+  }
+}
+
+function downloadPdfBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

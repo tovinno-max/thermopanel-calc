@@ -21,6 +21,9 @@ test('the site root is the layout page and links to the v1 archive', () => {
   assert.match(css, /@media \(max-width: 420px\)/);
   assert.match(css, /\.actions-row \.step label \{\s*min-width: 0;\s*width: 30px;/);
   assert.match(app, /Скачать PDF/);
+  assert.match(app, /id = 'pdf-error'/);
+  assert.match(app, /console\.error\(error\)/);
+  assert.match(css, /\.pdf-error \{/);
   assert.match(app, /from '\.\/labels\.js'/);
   assert.match(app, /import\('\.\/pdf\.js'\)/);
   assert.match(app, /normalizeShiftStep\(value\.step\)/);
