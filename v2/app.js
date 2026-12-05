@@ -8,7 +8,6 @@ import {
   offsetBounds,
   outlineOf,
   panelsWithMargin,
-  sideTipLocalY,
 } from './layout.js';
 import { planAnnotations } from './labels.js';
 import { SHIFT_STEPS, normalizeShiftStep } from './steps.js';
@@ -824,29 +823,6 @@ function drawLayout(svg, row, cssWidth, cssHeight) {
   }, svg);
 
   drawAxes(svg, widthMm, heightMm, mmPerPx, metreStep, reserve, narrow);
-
-  for (const panel of layout.panels) {
-    const x0 = Math.max(panel.x, 0);
-    const x1 = Math.min(panel.x + PANEL_W_MM, widthMm);
-    const y0 = Math.max(panel.y, 0);
-    const y1 = Math.min(panel.y + PANEL_H_MM, heightMm);
-    const xMid = (x0 + x1) / 2;
-    const yMid = -((y0 + y1) / 2);
-    if (panel.cutLeft > 0) {
-      const yTip = -(panel.y + sideTipLocalY(panel.orientation, 'left'));
-      drawDim(svg, panel.tipLeft, yTip, 0, yTip, String(panel.cutLeft), mmPerPx, reserve, 'left', widthMm, heightMm);
-    }
-    if (panel.cutRight > 0) {
-      const yTip = -(panel.y + sideTipLocalY(panel.orientation, 'right'));
-      drawDim(svg, panel.tipRight, yTip, widthMm, yTip, String(panel.cutRight), mmPerPx, reserve, 'right', widthMm, heightMm);
-    }
-    if (panel.cutBottom > 0) {
-      drawDim(svg, xMid, -panel.tipBottom, xMid, 0, String(panel.cutBottom), mmPerPx, reserve, 'bottom', widthMm, heightMm);
-    }
-    if (panel.cutTop > 0) {
-      drawDim(svg, xMid, -panel.tipTop, xMid, -heightMm, String(panel.cutTop), mmPerPx, reserve, 'top', widthMm, heightMm);
-    }
-  }
 }
 
 function measureText(line, fontPx) {
@@ -935,89 +911,6 @@ function paintLines(svg, x, y, lines, fontPx, mmPerPx, fill, weight) {
     const span = svgEl('tspan', { x, dy: index === 0 ? String(-lineMm / 2) : String(lineMm) }, node);
     span.textContent = line;
   });
-}
-
-function drawDim(svg, x1, y1, x2, y2, label, mmPerPx, reserve, side, widthMm, heightMm) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len;
-  const uy = dy / len;
-  const px = -uy;
-  const py = ux;
-  const lenPx = len / mmPerPx;
-  const fontPx = lenPx < 52 ? 11 : 13;
-  const textW = measureText(label, fontPx);
-  const off = fontPx * 0.72 * mmPerPx;
-  let tx = (x1 + x2) / 2 - px * off;
-  let ty = (y1 + y2) / 2 - py * off;
-  const halfW = (textW / 2) * mmPerPx;
-  const halfH = (fontPx / 2) * mmPerPx;
-  const gap = 4 * mmPerPx;
-  if (side === 'left' && tx + halfW > -gap) tx = -gap - halfW;
-  if (side === 'right' && tx - halfW < widthMm + gap) tx = widthMm + gap + halfW;
-  if (side === 'bottom' && -ty + halfH > -gap) ty = gap + halfH;
-  if (side === 'top' && -ty - halfH < heightMm + gap) ty = -(heightMm + gap + halfH);
-  svgEl('line', {
-    x1, y1, x2, y2,
-    stroke: DIM,
-    'stroke-width': 1.15,
-    'vector-effect': 'non-scaling-stroke',
-  }, svg);
-  const tick = 6 * mmPerPx;
-  for (const [x, y] of [[x1, y1], [x2, y2]]) {
-    svgEl('line', {
-      x1: x - px * tick,
-      y1: y - py * tick,
-      x2: x + px * tick,
-      y2: y + py * tick,
-      stroke: DIM,
-      'stroke-width': 1.15,
-      'vector-effect': 'non-scaling-stroke',
-    }, svg);
-  }
-  const arrowPx = Math.max(3.5, Math.min(8, lenPx * 0.36));
-  addArrow(svg, x2, y2, Math.atan2(dy, dx), arrowPx, mmPerPx);
-  addArrow(svg, x1, y1, Math.atan2(-dy, -dx), arrowPx, mmPerPx);
-  const shifts = side === 'top' || side === 'bottom' ? [0, 16, -16, 28, -28] : [0];
-  let placedX = null;
-  for (const shift of shifts) {
-    const x = tx + shift * mmPerPx;
-    if (reserve(x, ty, textW + 4, fontPx + 2)) {
-      placedX = x;
-      break;
-    }
-  }
-  if (placedX == null) return;
-  const text = svgEl('text', {
-    x: placedX,
-    y: ty,
-    'text-anchor': 'middle',
-    'dominant-baseline': 'middle',
-    'font-size': fontPx * mmPerPx,
-    'font-weight': 650,
-    fill: DIM,
-    stroke: '#efefef',
-    'stroke-width': fontPx * mmPerPx * 0.45,
-    'paint-order': 'stroke',
-    'stroke-linejoin': 'round',
-  }, svg);
-  text.textContent = label;
-}
-
-function addArrow(svg, x, y, angle, sizePx, mmPerPx) {
-  const len = sizePx * mmPerPx;
-  const half = len * 0.42;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const bx = x - cos * len;
-  const by = y - sin * len;
-  const ox = -sin * half;
-  const oy = cos * half;
-  svgEl('polygon', {
-    points: `${x},${y} ${bx + ox},${by + oy} ${bx - ox},${by - oy}`,
-    fill: DIM,
-  }, svg);
 }
 
 function drawAxes(svg, widthMm, heightMm, mmPerPx, step, reserve, narrow) {
@@ -1210,7 +1103,19 @@ drawLayout = function (svg, row, cssWidth, cssHeight) {
       'vector-effect': 'non-scaling-stroke',
     }, svg);
   }
+  for (const dim of plan.dimensions ?? []) drawInsideDimension(svg, dim, mmPerPx);
   for (const label of plan.labels) {
+    if (label.halo) {
+      svgEl('rect', {
+        x: label.box.minX,
+        y: -label.box.maxY,
+        width: label.box.maxX - label.box.minX,
+        height: label.box.maxY - label.box.minY,
+        rx: 3 * mmPerPx,
+        fill: '#ffffff',
+        stroke: 'none',
+      }, svg);
+    }
     paintLines(svg, label.cx, -label.cy, label.lines, label.fontPx, mmPerPx, label.fill, label.weight);
   }
   const fitted = row.wall.view.fit && mmPerPx >= row.wall.view.fit * 0.98;
@@ -1332,6 +1237,35 @@ function renderPrintSvg(row) {
   };
   drawLayout(svg, { ...row, wall }, cssW, cssH);
   return svg;
+}
+
+function drawInsideDimension(svg, dim, mmPerPx) {
+  const color = dim.color || DIM;
+  for (const line of dim.lines) {
+    svgEl('line', {
+      x1: line.x1,
+      y1: -line.y1,
+      x2: line.x2,
+      y2: -line.y2,
+      stroke: color,
+      'stroke-width': 1.15,
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+  }
+  const len = (dim.arrowPx || 0) * mmPerPx;
+  if (!(len > 0)) return;
+  for (const tip of dim.arrowTips || []) {
+    const cos = Math.cos(tip.angle);
+    const sin = Math.sin(tip.angle);
+    const bx = tip.x - cos * len;
+    const by = -tip.y - sin * len;
+    const ox = -sin * len * 0.42;
+    const oy = cos * len * 0.42;
+    svgEl('polygon', {
+      points: `${tip.x},${-tip.y} ${bx + ox},${by + oy} ${bx - ox},${by - oy}`,
+      fill: color,
+    }, svg);
+  }
 }
 
 mount();

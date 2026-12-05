@@ -1,5 +1,5 @@
 /**
- * Trial dimensions for /test/ only. The root page is unchanged.
+ * Dimensions from the red wall edge to the joint line of the panel body.
  *
  * Joint line, where the running bond closes (pitch 875 mm):
  * - Right-hand joint of a panel, local x = 1000. That is the end of a

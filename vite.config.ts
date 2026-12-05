@@ -92,71 +92,12 @@ function testIndexSource() {
   return readFileSync(resolve('v2/index.html'), 'utf8').replace('href="./v1/"', 'href="../v1/"');
 }
 
-/** The trial page is the current calculator without the outside scrap dimensions. */
+/**
+ * The trial page starts as the root app. A later experiment changes only
+ * this function, so /test/ can diverge again without touching the root.
+ */
 function testAppSource() {
-  const source = readFileSync(resolve('v2/app.js'), 'utf8');
-  const marker = '  for (const panel of layout.panels) {\n    const x0 = Math.max(panel.x, 0);';
-  const start = source.indexOf(marker);
-  const end = source.indexOf('\n}\n\nfunction measureText', start);
-  if (start < 0 || end < 0) throw new Error('outside dimension loop not found');
-  let app = source.slice(0, start) + source.slice(end + 1);
-  const paint = [
-    '  for (const label of plan.labels) {',
-    '    paintLines(svg, label.cx, -label.cy, label.lines, label.fontPx, mmPerPx, label.fill, label.weight);',
-    '  }',
-    '',
-  ].join('\n');
-  const injected = [
-    '  for (const dim of plan.dimensions ?? []) drawInsideDimension(svg, dim, mmPerPx);',
-    '  for (const label of plan.labels) {',
-    '    if (label.halo) {',
-    '      svgEl(\'rect\', {',
-    '        x: label.box.minX,',
-    '        y: -label.box.maxY,',
-    '        width: label.box.maxX - label.box.minX,',
-    '        height: label.box.maxY - label.box.minY,',
-    '        rx: 3 * mmPerPx,',
-    '        fill: \'#ffffff\',',
-    '        stroke: \'none\',',
-    '      }, svg);',
-    '    }',
-    '    paintLines(svg, label.cx, -label.cy, label.lines, label.fontPx, mmPerPx, label.fill, label.weight);',
-    '  }',
-    '',
-  ].join('\n');
-  if (!app.includes(paint)) throw new Error('label paint not found');
-  app = app.replace(paint, injected);
-  if (app.includes('String(panel.cutLeft)')) throw new Error('scrap dimensions still present');
-  return `${app}
-function drawInsideDimension(svg, dim, mmPerPx) {
-  const color = dim.color || DIM;
-  for (const line of dim.lines) {
-    svgEl('line', {
-      x1: line.x1,
-      y1: -line.y1,
-      x2: line.x2,
-      y2: -line.y2,
-      stroke: color,
-      'stroke-width': 1.15,
-      'vector-effect': 'non-scaling-stroke',
-    }, svg);
-  }
-  const len = (dim.arrowPx || 0) * mmPerPx;
-  if (!(len > 0)) return;
-  for (const tip of dim.arrowTips || []) {
-    const cos = Math.cos(tip.angle);
-    const sin = Math.sin(tip.angle);
-    const bx = tip.x - cos * len;
-    const by = -tip.y - sin * len;
-    const ox = -sin * len * 0.42;
-    const oy = cos * len * 0.42;
-    svgEl('polygon', {
-      points: \`\${tip.x},\${-tip.y} \${bx + ox},\${by + oy} \${bx - ox},\${by - oy}\`,
-      fill: color,
-    }, svg);
-  }
-}
-`;
+  return readFileSync(resolve('v2/app.js'), 'utf8');
 }
 
 function send(res: ServerResponse, body: string | Uint8Array, type: string) {
@@ -167,7 +108,7 @@ function send(res: ServerResponse, body: string | Uint8Array, type: string) {
 /**
  * Vite builds the v1 archive into dist/v1. The calculator from v2/ is copied to
  * dist/ with relative asset paths. /v2/ redirects to that root.
- * /test/ is a separate copy with inside-wall dimensions.
+ * /test/ is the same calculator, so the next trial can be published there first.
  */
 function publishSite(): Plugin {
   return {
