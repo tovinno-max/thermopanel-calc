@@ -205,31 +205,57 @@ h1 {
 }
 
 .step {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
+  display: inline-flex;
+  align-items: stretch;
+  height: 44px;
   margin: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid #c8c8c8;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
   min-width: 0;
 }
 
 .step legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.step input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
   padding: 0;
-  font-size: 0.8rem;
-  color: var(--muted);
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
 }
 
 .step label {
+  min-width: 44px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 0;
   padding: 0 10px;
-  border: 1px solid #c8c8c8;
-  border-radius: 8px;
+  border: 0;
+  border-right: 1px solid #c8c8c8;
+  border-radius: 0;
   background: #fff;
+}
+
+.step-unit {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .step label:has(input:checked) {
@@ -259,6 +285,20 @@ h1 {
   border: 1px solid #c8c8c8;
   border-radius: 8px;
   background: #fff;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex: none;
 }
 
 .nudge button {
@@ -425,24 +465,43 @@ body.fullscreen-open { overflow: hidden; }
 
   .counter { font-size: 0.85rem; }
 
-  .actions-row { flex-wrap: nowrap; gap: 4px; }
+  .actions-row {
+    flex-wrap: nowrap;
+    gap: 2px;
+    width: 100%;
+  }
 
-  .actions-row .step,
   .actions-row .view-controls { display: contents; }
 
-  .actions-row .step legend { display: none; }
+  .actions-row .step { flex: 0 0 auto; }
 
-  .actions-row .step label,
-  .actions-row .text-btn {
-    flex: 1 1 0;
+  .actions-row .step label { min-width: 44px; padding: 0 8px; }
+
+  .step label:has(input:focus-visible) {
+    outline: 2px solid var(--dim);
+    outline-offset: -2px;
+  }
+
+  .actions-row .icon-btn {
+    flex: 0 0 44px;
+    width: 44px;
     min-width: 44px;
-    min-height: 44px;
-    padding: 0 4px;
-    justify-content: center;
-    font-size: 14px;
+    padding: 0;
+  }
+
+  .actions-row .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
   }
 
   .hint { font-size: 0.75rem; }
+}
+
+@media (max-width: 370px) {
+  .step-unit { display: none; }
 }
 
 @media (max-width: 900px) and (orientation: landscape) {

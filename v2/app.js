@@ -9,6 +9,21 @@ import {
   panelsWithMargin,
 } from './layout.js';
 
+const ICON = {
+  reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  fit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+};
+
+function svgFrom(markup) {
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  return template.content.firstElementChild;
+}
+
 const STORAGE_KEY = 'thermopanel-calc-v2';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DIM = '#1a4e89';
@@ -304,6 +319,11 @@ function stepControl(wall) {
     label.setAttribute('aria-label', `Шаг ${step} мм`);
     field.append(label);
   }
+  const unit = document.createElement('span');
+  unit.className = 'step-unit';
+  unit.textContent = 'мм';
+  unit.setAttribute('aria-hidden', 'true');
+  field.append(unit);
   return field;
 }
 
@@ -326,9 +346,9 @@ function nudgeControl(wall) {
 function resetButton(wall) {
   const reset = document.createElement('button');
   reset.type = 'button';
-  reset.className = 'text-btn';
+  reset.className = 'text-btn icon-btn';
   reset.dataset.reset = '1';
-  reset.textContent = 'Сброс';
+  reset.innerHTML = `${ICON.reset}<span class="btn-label">Сброс</span>`;
   reset.addEventListener('click', () => {
     wall.offsetX = 0;
     wall.offsetY = 0;
@@ -369,17 +389,17 @@ function viewControl(wall, article, svg) {
   const box = document.createElement('div');
   box.className = 'view-controls';
   const buttons = [
-    ['zoom-out', '−', 'Мельче', () => zoomBy(wall, svg, 1.3)],
-    ['zoom-in', '+', 'Крупнее', () => zoomBy(wall, svg, 1 / 1.3)],
-    ['fit', 'Вся', 'Показать стену целиком', () => fitWall(wall)],
-    ['full', 'Экран', 'Открыть чертёж на весь экран', () => toggleFull(article, wall)],
+    ['zoom-out', ICON.minus, '−', 'Мельче', () => zoomBy(wall, svg, 1.3)],
+    ['zoom-in', ICON.plus, '+', 'Крупнее', () => zoomBy(wall, svg, 1 / 1.3)],
+    ['fit', ICON.fit, 'Вся', 'Показать стену целиком', () => fitWall(wall)],
+    ['full', ICON.full, 'Экран', 'Открыть чертёж на весь экран', () => toggleFull(article, wall)],
   ];
-  for (const [name, text, label, action] of buttons) {
+  for (const [name, icon, text, label, action] of buttons) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'text-btn';
+    button.className = 'text-btn icon-btn';
     button.dataset.view = name;
-    button.textContent = text;
+    button.innerHTML = `${icon}<span class="btn-label">${text}</span>`;
     button.setAttribute('aria-label', label);
     button.addEventListener('click', action);
     box.append(button);
@@ -415,7 +435,9 @@ function toggleFull(article, wall) {
   document.body.classList.toggle('fullscreen-open', open);
   const button = article.querySelector('[data-view="full"]');
   if (button) {
-    button.textContent = open ? 'Закрыть' : 'Экран';
+    const label = button.querySelector('.btn-label');
+    if (label) label.textContent = open ? 'Закрыть' : 'Экран';
+    button.querySelector('svg')?.replaceWith(svgFrom(open ? ICON.close : ICON.full));
     button.setAttribute('aria-label', open ? 'Закрыть полный экран' : 'Открыть чертёж на весь экран');
   }
   if (open) {
@@ -779,6 +801,8 @@ function drawLayout(svg, row, cssWidth, cssHeight) {
     'vector-effect': 'non-scaling-stroke',
   }, svg);
 
+  drawAxes(svg, widthMm, heightMm, mmPerPx, metreStep, reserve, narrow);
+
   for (const panel of layout.panels) {
     const x0 = Math.max(panel.x, 0);
     const x1 = Math.min(panel.x + PANEL_W_MM, widthMm);
@@ -799,8 +823,6 @@ function drawLayout(svg, row, cssWidth, cssHeight) {
       drawDim(svg, xMid, -(panel.y + PANEL_H_MM), xMid, -heightMm, String(panel.cutTop), mmPerPx, reserve, 'top', widthMm, heightMm);
     }
   }
-
-  drawAxes(svg, widthMm, heightMm, mmPerPx, metreStep, reserve, narrow);
 }
 
 function measureText(line, fontPx) {
@@ -933,9 +955,18 @@ function drawDim(svg, x1, y1, x2, y2, label, mmPerPx, reserve, side, widthMm, he
   const arrowPx = Math.max(3.5, Math.min(8, lenPx * 0.36));
   addArrow(svg, x2, y2, Math.atan2(dy, dx), arrowPx, mmPerPx);
   addArrow(svg, x1, y1, Math.atan2(-dy, -dx), arrowPx, mmPerPx);
-  if (!reserve(tx, ty, textW + 4, fontPx + 2)) return;
+  const shifts = side === 'top' || side === 'bottom' ? [0, 16, -16, 28, -28] : [0];
+  let placedX = null;
+  for (const shift of shifts) {
+    const x = tx + shift * mmPerPx;
+    if (reserve(x, ty, textW + 4, fontPx + 2)) {
+      placedX = x;
+      break;
+    }
+  }
+  if (placedX == null) return;
   const text = svgEl('text', {
-    x: tx,
+    x: placedX,
     y: ty,
     'text-anchor': 'middle',
     'dominant-baseline': 'middle',
@@ -987,11 +1018,10 @@ function drawAxes(svg, widthMm, heightMm, mmPerPx, step, reserve, narrow) {
     }, svg);
     const content = formatMetres(x);
     const wPx = measureText(content, fontPx) + 6;
-    const ySpot = reserve(x, below, wPx, fontPx + 4) ? below : below + 18 * mmPerPx;
-    if (ySpot !== below && !reserve(x, ySpot, wPx, fontPx + 4)) continue;
+    if (!reserve(x, below, wPx, fontPx + 4)) continue;
     const text = svgEl('text', {
       x,
-      y: ySpot,
+      y: below,
       'text-anchor': 'middle',
       'dominant-baseline': 'hanging',
       'font-size': font,
