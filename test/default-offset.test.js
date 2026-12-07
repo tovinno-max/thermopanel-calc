@@ -8,11 +8,17 @@ const TOOTH = 125;
 const DEFAULT_X = -TOOTH;
 const DEFAULT_Y = 0;
 
-test('the root page still starts at a zero shift', () => {
+test('the root page starts with teeth outside and ignores an unversioned shift', () => {
   const app = readFileSync(new URL('../v2/app.js', import.meta.url), 'utf8');
-  assert.equal(app.match(/offsetX: 0/g)?.length, 3);
-  assert.match(app, /wall\.offsetX = 0;/);
-  assert.doesNotMatch(app, /DEFAULT_OFFSET_X/);
+  assert.match(app, /const DEFAULT_OFFSET_X = -125;/);
+  assert.match(app, /const DEFAULT_OFFSET_Y = 0;/);
+  assert.match(app, /const STORAGE_VERSION = 2;/);
+  assert.match(app, /version: STORAGE_VERSION/);
+  assert.match(app, /parsed\.version === STORAGE_VERSION/);
+  assert.equal(app.match(/offsetX: DEFAULT_OFFSET_X/g)?.length, 3);
+  assert.match(app, /wall\.offsetX = DEFAULT_OFFSET_X/);
+  assert.doesNotMatch(app, /offsetX: 0/);
+  assert.doesNotMatch(app, /wall\.offsetX = 0/);
 });
 
 test('the trial default puts the short-course edge on the left and the teeth outside', () => {

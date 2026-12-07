@@ -92,35 +92,9 @@ function testIndexSource() {
   return readFileSync(resolve('v2/index.html'), 'utf8').replace('href="./v1/"', 'href="../v1/"');
 }
 
-/**
- * The trial page starts as the root app. Only the default shift differs:
- * even rows put the short-course body on the left red line and leave the
- * 125 mm teeth outside. Odd rows keep the 500 mm running bond, so they
- * cannot sit on that same line. The vertical default stays 0.
- */
+/** The trial page is the root app. A later experiment can patch this copy only. */
 function testAppSource() {
-  const source = readFileSync(resolve('v2/app.js'), 'utf8');
-  const marker = "const STORAGE_KEY = 'thermopanel-calc-v2';";
-  if (!source.includes(marker)) throw new Error('storage key not found');
-  let app = source.replace(
-    marker,
-    `${marker}
-const DEFAULT_OFFSET_X = -125;
-const DEFAULT_OFFSET_Y = 0;`,
-  );
-  const defaults = app.match(/offsetX: 0/g) ?? [];
-  if (defaults.length !== 3) throw new Error(`expected 3 default offsets, found ${defaults.length}`);
-  app = app.replaceAll('offsetX: 0', 'offsetX: DEFAULT_OFFSET_X');
-  const reset = '    wall.offsetX = 0;\n    wall.offsetY = 0;';
-  if (!app.includes(reset)) throw new Error('reset offset not found');
-  app = app.replace(
-    reset,
-    '    wall.offsetX = DEFAULT_OFFSET_X;\n    wall.offsetY = DEFAULT_OFFSET_Y;',
-  );
-  if (app.includes('offsetX: 0') || app.includes('wall.offsetX = 0')) {
-    throw new Error('a zero horizontal default is still on /test/');
-  }
-  return app;
+  return readFileSync(resolve('v2/app.js'), 'utf8');
 }
 
 function send(res: ServerResponse, body: string | Uint8Array, type: string) {
@@ -131,7 +105,7 @@ function send(res: ServerResponse, body: string | Uint8Array, type: string) {
 /**
  * Vite builds the v1 archive into dist/v1. The calculator from v2/ is copied to
  * dist/ with relative asset paths. /v2/ redirects to that root.
- * /test/ is that calculator with the tooth-outside default shift.
+ * /test/ is the same calculator, so the next trial can be published there first.
  */
 function publishSite(): Plugin {
   return {

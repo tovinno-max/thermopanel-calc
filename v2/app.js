@@ -27,6 +27,9 @@ function svgFrom(markup) {
 }
 
 const STORAGE_KEY = 'thermopanel-calc-v2';
+const STORAGE_VERSION = 2;
+const DEFAULT_OFFSET_X = -125;
+const DEFAULT_OFFSET_Y = 0;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DIM = '#1a4e89';
 const WALL = '#d40000';
@@ -68,8 +71,8 @@ addButton.addEventListener('click', () => {
     name: `Стена ${state.walls.length + 1}`,
     widthM: 4,
     heightM: 3,
-    offsetX: 0,
-    offsetY: 0,
+    offsetX: DEFAULT_OFFSET_X,
+    offsetY: DEFAULT_OFFSET_Y,
     step: 10,
   });
   mount();
@@ -364,8 +367,8 @@ function resetButton(wall) {
   reset.innerHTML = `${ICON.reset}<span class="btn-label">Сброс</span>`;
   reset.title = 'Сбросить сдвиг';
   reset.addEventListener('click', () => {
-    wall.offsetX = 0;
-    wall.offsetY = 0;
+    wall.offsetX = DEFAULT_OFFSET_X;
+    wall.offsetY = DEFAULT_OFFSET_Y;
     refresh();
     saveNow();
   });
@@ -1030,7 +1033,7 @@ function saveNow() {
   window.clearTimeout(saveTimer);
   try {
     const walls = state.walls.map(({ view, ...wall }) => wall);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ walls }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: STORAGE_VERSION, walls }));
   } catch {
     /* Private mode can reject storage; the page still works. */
   }
@@ -1039,17 +1042,20 @@ function saveNow() {
 function load() {
   const fallback = {
     walls: [
-      { id: 'wall-1', name: 'Стена 1', widthM: 10, heightM: 3, offsetX: 0, offsetY: 0, step: 10 },
-      { id: 'wall-2', name: 'Стена 2', widthM: 6, heightM: 3, offsetX: 0, offsetY: 0, step: 10 },
+      { id: 'wall-1', name: 'Стена 1', widthM: 10, heightM: 3, offsetX: DEFAULT_OFFSET_X, offsetY: DEFAULT_OFFSET_Y, step: 10 },
+      { id: 'wall-2', name: 'Стена 2', widthM: 6, heightM: 3, offsetX: DEFAULT_OFFSET_X, offsetY: DEFAULT_OFFSET_Y, step: 10 },
     ],
     repaired: false,
   };
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (!parsed || !Array.isArray(parsed.walls)) return fallback;
-    let repaired = false;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.walls)) return fallback;
+    const current = parsed.version === STORAGE_VERSION;
+    let repaired = !current;
     const walls = parsed.walls.slice(0, 30).map((value) => {
-      const wall = parseWall(value);
+      const wall = parseWall(value, current);
       if (wall && value.step !== wall.step) repaired = true;
       return wall;
     }).filter(Boolean);
@@ -1059,25 +1065,26 @@ function load() {
   }
 }
 
-function parseWall(value) {
+function parseWall(value, keepOffset) {
   if (!value || typeof value !== 'object') return null;
   if (typeof value.id !== 'string' || value.id.length === 0 || value.id.length > 80) return null;
   const name = typeof value.name === 'string' ? value.name.trim().slice(0, 80) : '';
   const widthM = typeof value.widthM === 'number' && value.widthM >= 0 && value.widthM <= 200 ? value.widthM : null;
   const heightM = typeof value.heightM === 'number' && value.heightM >= 0 && value.heightM <= 200 ? value.heightM : null;
   if (widthM === null || heightM === null) return null;
-  const offsetX = typeof value.offsetX === 'number' && Number.isFinite(value.offsetX) ? value.offsetX : 0;
-  const offsetY = typeof value.offsetY === 'number' && Number.isFinite(value.offsetY) ? value.offsetY : 0;
-  const step = normalizeShiftStep(value.step);
   return {
     id: value.id,
     name: name || 'Стена',
     widthM,
     heightM,
-    offsetX,
-    offsetY,
-    step,
+    offsetX: keepOffset ? finiteOffset(value.offsetX, DEFAULT_OFFSET_X) : DEFAULT_OFFSET_X,
+    offsetY: keepOffset ? finiteOffset(value.offsetY, DEFAULT_OFFSET_Y) : DEFAULT_OFFSET_Y,
+    step: normalizeShiftStep(value.step),
   };
+}
+
+function finiteOffset(value, fallback) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
 const drawLayoutBuiltin = drawLayout;
