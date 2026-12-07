@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node --test scripts/dist.test.mjs",
     "preview": "vite preview --outDir dist --base /thermopanel-calc/",
-    "test": "vitest run && node --test v2/layout.test.js v2/site.test.js test/page.test.js test/content.test.js test/labels.test.js test/inside-dims.test.js test/default-offset.test.js test/steps.test.js test/pdf.test.js"
+    "test": "vitest run && node --test v2/layout.test.js v2/site.test.js test/page.test.js test/content.test.js test/labels.test.js test/inside-dims.test.js test/default-offset.test.js test/steps.test.js test/pdf.test.js prof/openings.test.js"
   },
   "dependencies": {
     "react": "^19.1.1",
