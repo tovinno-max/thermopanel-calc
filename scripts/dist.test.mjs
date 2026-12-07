@@ -67,6 +67,23 @@ test('the trial page matches the root, including the tooth-outside default', () 
   assert.ok(statSync('dist/test/pdf.js').size > 20_000);
 });
 
+test('the prof page is a separate copy and the root app is unchanged', () => {
+  const root = readFileSync('dist/app.js', 'utf8');
+  const prof = readFileSync('dist/prof/app.js', 'utf8');
+  const html = readFileSync('dist/prof/index.html', 'utf8');
+  assert.equal(root, readFileSync('v2/app.js', 'utf8'));
+  assert.match(html, /<title>Проф версия<\/title>/);
+  assert.match(html, /<h1>Проф версия<\/h1>/);
+  assert.match(html, /href="\.\.\/"/);
+  assert.doesNotMatch(html, /href="\.\/v1\/"/);
+  assert.match(prof, /thermopanel-calc-prof/);
+  assert.doesNotMatch(prof, /thermopanel-calc-v2/);
+  assert.match(prof, /applyOpenings/);
+  assert.match(readFileSync('dist/prof/openings.js', 'utf8'), /from '\.\/layout\.js'/);
+  assert.doesNotMatch(root, /thermopanel-calc-prof/);
+  assert.ok(statSync('dist/prof/pdf.js').size > 20_000);
+});
+
 test('the v1 archive build is still the previous calculator', () => {
   const html = readFileSync('dist/v1/index.html', 'utf8');
   assert.match(html, /Калькулятор термопанелей/);
