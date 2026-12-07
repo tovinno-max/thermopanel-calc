@@ -45,15 +45,27 @@ test('the root is the joint-line calculator and still downloads the PDF on deskt
   if (gate !== -1) assert.ok(gate < share);
 });
 
-test('the trial page matches the root and still links to the v1 archive', () => {
+test('the trial page keeps the root drawing and starts with teeth outside the left edge', () => {
   const html = readFileSync('dist/test/index.html', 'utf8');
   const rootHtml = readFileSync('dist/index.html', 'utf8');
+  const app = readFileSync('dist/test/app.js', 'utf8');
+  const rootApp = readFileSync('dist/app.js', 'utf8');
   assert.equal(html, rootHtml.replace('href="./v1/"', 'href="../v1/"'));
   assert.match(html, /href="\.\/styles\.css"/);
   assert.match(html, /src="\.\/app\.js"/);
   assert.match(html, /href="\.\.\/v1\/"/);
   assert.doesNotMatch(html, /url=\.\.\//);
-  assert.deepEqual(readFileSync('dist/test/app.js'), readFileSync('dist/app.js'));
+  assert.match(app, /const DEFAULT_OFFSET_X = -125;/);
+  assert.match(app, /const DEFAULT_OFFSET_Y = 0;/);
+  assert.equal(app.match(/offsetX: DEFAULT_OFFSET_X/g)?.length, 3);
+  assert.match(app, /wall\.offsetX = DEFAULT_OFFSET_X/);
+  assert.doesNotMatch(app, /offsetX: 0/);
+  assert.doesNotMatch(app, /wall\.offsetX = 0/);
+  assert.match(app, /import\('\.\/pdf\.js'\)/);
+  assert.match(app, /drawInsideDimension/);
+  assert.match(rootApp, /offsetX: 0/);
+  assert.doesNotMatch(rootApp, /DEFAULT_OFFSET_X/);
+  assert.notEqual(app, rootApp);
   assert.deepEqual(readFileSync('dist/test/labels.js'), readFileSync('dist/labels.js'));
   assert.deepEqual(readFileSync('dist/test/pdf.js'), readFileSync('dist/pdf.js'));
   assert.match(readFileSync('dist/test/labels.js', 'utf8'), /tooth tip/);
