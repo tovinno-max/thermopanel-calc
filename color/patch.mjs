@@ -17,7 +17,7 @@ export function colorAppSource() {
     app,
     "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
     `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
-import { brickFaces, clipPolygon } from './masonry.js';
+import { brickFaces, clipPolygon, fitOpeningLabel } from './masonry.js';
 import { BRICK_COLORS, JOINT_CHOICES, findColor, jointHex } from './palette.js';`,
     'imports',
   );
@@ -66,9 +66,78 @@ const loaded = load();`,
   );
   app = once(
     app,
-    "fill: invalid ? 'rgba(140, 90, 20, 0.08)' : 'rgba(90, 50, 150, 0.14)',",
-    "fill: invalid ? 'none' : '#efefef',",
-    'punch',
+    `function drawProfOpenings(svg, row) {
+  const openings = (row.wall.openings || []).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
+  if (!openings.length) return;
+  const issues = openingIssues(row.wall.openings || [], row.widthMm, row.heightMm);
+  const mmPerPx = row.wall.view?.mmPerPx || 8;
+  for (const opening of openings) {
+    const invalid = issues.has(opening.id);
+    svgEl('rect', {
+      x: opening.xMm,
+      y: -(opening.yMm + opening.heightMm),
+      width: opening.widthMm,
+      height: opening.heightMm,
+      fill: invalid ? 'rgba(140, 90, 20, 0.08)' : 'rgba(90, 50, 150, 0.14)',
+      stroke: invalid ? '#8a5a14' : '#5a3296',
+      'stroke-width': 1.6,
+      'stroke-dasharray': invalid ? '8 6' : 'none',
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+    const text = openingLabel(opening);
+    const fontPx = 13;
+    const width = text.length * fontPx * 0.62 * mmPerPx;
+    const height = fontPx * 1.4 * mmPerPx;
+    const cx = opening.xMm + opening.widthMm / 2;
+    const cy = -(opening.yMm + opening.heightMm / 2);
+    svgEl('rect', {
+      x: cx - width / 2,
+      y: cy - height / 2,
+      width,
+      height,
+      rx: 3 * mmPerPx,
+      fill: '#ffffff',
+      stroke: 'none',
+    }, svg);
+    paintLines(svg, cx, cy, [text], fontPx, mmPerPx, '#3d2a6d', 650);
+  }
+}`,
+    `function drawProfOpenings(svg, row) {
+  const openings = (row.wall.openings || []).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
+  if (!openings.length) return;
+  const issues = openingIssues(row.wall.openings || [], row.widthMm, row.heightMm);
+  const mmPerPx = row.wall.view?.mmPerPx || 8;
+  for (const opening of openings) {
+    const invalid = issues.has(opening.id);
+    svgEl('rect', {
+      x: opening.xMm,
+      y: -(opening.yMm + opening.heightMm),
+      width: opening.widthMm,
+      height: opening.heightMm,
+      fill: invalid ? 'none' : '#efefef',
+      stroke: invalid ? '#8a5a14' : '#5a3296',
+      'stroke-width': 1.6,
+      'stroke-dasharray': invalid ? '8 6' : 'none',
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+  }
+  for (const opening of openings) {
+    const fitted = fitOpeningLabel(opening, mmPerPx);
+    const cx = opening.xMm + opening.widthMm / 2;
+    const cy = -(opening.yMm + opening.heightMm / 2);
+    svgEl('rect', {
+      x: cx - fitted.w / 2,
+      y: cy - fitted.h / 2,
+      width: fitted.w,
+      height: fitted.h,
+      rx: 3 * mmPerPx,
+      fill: '#ffffff',
+      stroke: 'none',
+    }, svg);
+    paintLines(svg, cx, cy, fitted.lines, fitted.fontPx, mmPerPx, '#3d2a6d', 650);
+  }
+}`,
+    'opening labels',
   );
   app = once(
     app,

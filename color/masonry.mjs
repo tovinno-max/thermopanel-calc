@@ -49,6 +49,33 @@ export function brickFaces(panel, color, widthMm, heightMm, openings) {
   return faces;
 }
 
+/** Label that stays inside its own opening, even when the next opening is flush against it. */
+export function fitOpeningLabel(opening, mmPerPx) {
+  const name = opening.kind === 'door' ? 'Дверь' : 'Окно';
+  const size = `${Math.round(opening.widthMm)}×${Math.round(opening.heightMm)}`;
+  const measure = (line, fontPx) => line.length * fontPx * 0.72;
+  const scale = mmPerPx > 0 ? mmPerPx : 1;
+  const pad = Math.min(opening.widthMm, opening.heightMm) * 0.08;
+  const maxW = Math.max(1, opening.widthMm - pad * 2);
+  const maxH = Math.max(1, opening.heightMm - pad * 2);
+  for (let fontPx = 13; fontPx >= 6; fontPx -= 1) {
+    const oneW = measure(`${name} ${size}`, fontPx) * scale;
+    const oneH = fontPx * 1.35 * scale;
+    if (oneW <= maxW && oneH <= maxH) {
+      return { lines: [`${name} ${size}`], fontPx, w: oneW, h: oneH };
+    }
+    const twoW = Math.max(measure(name, fontPx), measure(size, fontPx)) * scale;
+    const twoH = fontPx * 2.5 * scale;
+    if (twoW <= maxW && twoH <= maxH) {
+      return { lines: [name, size], fontPx, w: twoW, h: twoH };
+    }
+  }
+  const fontPx = 6;
+  const w = Math.min(Math.max(measure(name, fontPx), measure(size, fontPx)) * scale, maxW);
+  const h = Math.min(fontPx * 2.5 * scale, maxH);
+  return { lines: [name, size], fontPx, w, h };
+}
+
 export function clipPolygon(points, x0, y0, x1, y1) {
   const hitX = (a, b, x) => {
     const t = (x - a[0]) / ((b[0] - a[0]) || 1e-12);

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { layoutWall, outlineOf, panelsWithMargin } from '../v2/layout.js';
 import { applyOpenings } from '../prof/openings.mjs';
 import { BRICK_COLORS, JOINT_CHOICES, brickTone, findColor, jointHex } from './palette.mjs';
-import { brickFaces, clipPolygon } from './masonry.mjs';
+import { brickFaces, clipPolygon, fitOpeningLabel } from './masonry.mjs';
 
 const expected = [
   ['Белый', '#DFE1E6', '#5B5B5F'],
@@ -56,6 +56,23 @@ test('bricks stay inside the wall and out of an opening, and the panel count doe
       assert.ok(x >= -0.1 && x <= 10_000.1 && y >= -0.1 && y <= 3000.1);
     }
   }
+});
+
+test('an opening label stays inside its own opening when the next one is flush against it', () => {
+  const windowOpening = { kind: 'window', widthMm: 1200, heightMm: 1400, xMm: 200, yMm: 900 };
+  const door = { kind: 'door', widthMm: 900, heightMm: 2100, xMm: 1400, yMm: 0 };
+  for (const mmPerPx of [8, 12, 16]) {
+    for (const opening of [windowOpening, door]) {
+      const fitted = fitOpeningLabel(opening, mmPerPx);
+      assert.ok(fitted.w <= opening.widthMm, `${opening.kind} width ${fitted.w}`);
+      assert.ok(fitted.h <= opening.heightMm, `${opening.kind} height ${fitted.h}`);
+      const left = opening.xMm + opening.widthMm / 2 - fitted.w / 2;
+      const right = left + fitted.w;
+      assert.ok(left >= opening.xMm - 0.1 && right <= opening.xMm + opening.widthMm + 0.1);
+    }
+  }
+  const tight = fitOpeningLabel(windowOpening, 16);
+  assert.deepEqual(tight.lines, ['Окно', '1200×1400']);
 });
 
 test('the colour page does not replace the root, trial, or prof storage keys', () => {
