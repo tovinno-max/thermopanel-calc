@@ -1,5 +1,6 @@
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { profAppSource, profIndexSource, profOpeningsSource, profStyleSource } from './prof/patch.mjs';
+import { colorAppSource, colorIndexSource, colorMasonrySource, colorPaletteSource, colorStyleSource } from './color/patch.mjs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import * as esbuild from 'esbuild';
@@ -150,6 +151,20 @@ function publishSite(): Plugin {
       }
       cpSync(resolve('v2/fonts/OFL.txt'), resolve(profDir, 'OFL.txt'));
       writeFileSync(resolve(profDir, 'pdf.js'), await pdfBundle());
+      const colorDir = resolve(dist, 'color');
+      mkdirSync(colorDir, { recursive: true });
+      writeFileSync(resolve(colorDir, 'index.html'), colorIndexSource());
+      writeFileSync(resolve(colorDir, 'app.js'), colorAppSource());
+      writeFileSync(resolve(colorDir, 'styles.css'), colorStyleSource());
+      writeFileSync(resolve(colorDir, 'palette.js'), colorPaletteSource());
+      writeFileSync(resolve(colorDir, 'masonry.js'), colorMasonrySource());
+      writeFileSync(resolve(colorDir, 'openings.js'), profOpeningsSource());
+      writeFileSync(resolve(colorDir, 'labels.js'), testLabelsSource());
+      for (const file of ['layout.js', 'steps.js', 'favicon.svg']) {
+        cpSync(resolve('v2', file), resolve(colorDir, file));
+      }
+      cpSync(resolve('v2/fonts/OFL.txt'), resolve(colorDir, 'OFL.txt'));
+      writeFileSync(resolve(colorDir, 'pdf.js'), await pdfBundle());
     },
   };
 }
@@ -166,12 +181,17 @@ async function serveRequest(
     res.end();
     return;
   }
-  if (path === `${SITE_BASE}/prof/pdf.js` || path === `${SITE_BASE}/test/pdf.js`) {
+  if (path === `${SITE_BASE}/color/pdf.js` || path === `${SITE_BASE}/prof/pdf.js` || path === `${SITE_BASE}/test/pdf.js`) {
     try {
       send(res, await pdfBundle(), types['.js']);
     } catch (error) {
       next(error);
     }
+    return;
+  }
+  const colored = colorAsset(path);
+  if (colored) {
+    send(res, colored.body, colored.type);
     return;
   }
   const prof = profAsset(path);
@@ -202,6 +222,27 @@ async function serveRequest(
 
 function isRedirect(path: string) {
   return ['/v2', '/v2/', '/v2/index.html'].some((suffix) => path === `${SITE_BASE}${suffix}`);
+}
+
+function colorAsset(path: string): { body: string; type: string } | null {
+  if (path === `${SITE_BASE}/color` || path === `${SITE_BASE}/color/` || path === `${SITE_BASE}/color/index.html`) {
+    return { body: colorIndexSource(), type: types['.html'] };
+  }
+  const prefix = `${SITE_BASE}/color/`;
+  if (!path.startsWith(prefix)) return null;
+  const name = path.slice(prefix.length);
+  if (name === 'app.js') return { body: colorAppSource(), type: types['.js'] };
+  if (name === 'styles.css') return { body: colorStyleSource(), type: types['.css'] };
+  if (name === 'palette.js') return { body: colorPaletteSource(), type: types['.js'] };
+  if (name === 'masonry.js') return { body: colorMasonrySource(), type: types['.js'] };
+  if (name === 'openings.js') return { body: profOpeningsSource(), type: types['.js'] };
+  if (name === 'labels.js') return { body: testLabelsSource(), type: types['.js'] };
+  if (name === 'OFL.txt') return { body: readFileSync(resolve('v2/fonts/OFL.txt'), 'utf8'), type: types['.txt'] };
+  if (['layout.js', 'steps.js', 'favicon.svg'].includes(name)) {
+    const ext = name.slice(name.lastIndexOf('.'));
+    return { body: readFileSync(resolve('v2', name), 'utf8'), type: types[ext] ?? 'application/octet-stream' };
+  }
+  return null;
 }
 
 function profAsset(path: string): { body: string; type: string } | null {

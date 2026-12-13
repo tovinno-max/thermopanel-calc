@@ -84,6 +84,22 @@ test('the prof page is a separate copy and the root app is unchanged', () => {
   assert.ok(statSync('dist/prof/pdf.js').size > 20_000);
 });
 
+test('the colour page is separate and the other copies stay put', () => {
+  const root = readFileSync('dist/app.js', 'utf8');
+  const prof = readFileSync('dist/prof/app.js', 'utf8');
+  const color = readFileSync('dist/color/app.js', 'utf8');
+  assert.equal(root, readFileSync('v2/app.js', 'utf8'));
+  assert.equal(readFileSync('dist/test/app.js', 'utf8'), root);
+  assert.match(prof, /thermopanel-calc-prof/);
+  assert.doesNotMatch(prof, /thermopanel-calc-color/);
+  assert.match(color, /thermopanel-calc-color/);
+  assert.doesNotMatch(color, /thermopanel-calc-prof/);
+  assert.doesNotMatch(color, /thermopanel-calc-v2/);
+  assert.match(readFileSync('dist/color/index.html', 'utf8'), /<title>Цвет фасада<\/title>/);
+  assert.match(readFileSync('dist/prof/index.html', 'utf8'), /<title>Проф версия<\/title>/);
+  assert.ok(statSync('dist/color/pdf.js').size > 20_000);
+});
+
 test('the v1 archive build is still the previous calculator', () => {
   const html = readFileSync('dist/v1/index.html', 'utf8');
   assert.match(html, /Калькулятор термопанелей/);
