@@ -53,6 +53,7 @@ function drawFacade(svg, row) {
   }
   if (appearance.showBounds) drawClippedPanels(svg, kept, widthMm, heightMm, 'none', '#1a1a1a', 1.15);
   if (ghosts) drawGhostPanels(svg, gone, widthMm, heightMm);
+  else drawClearedPanels(svg, gone, widthMm, heightMm);
 }
 
 function drawClippedPanels(svg, panels, widthMm, heightMm, fill, stroke, width) {
@@ -66,6 +67,19 @@ function drawClippedPanels(svg, panels, widthMm, heightMm, fill, stroke, width) 
       'stroke-width': width,
       'stroke-linejoin': 'miter',
       'vector-effect': 'non-scaling-stroke',
+    }, svg);
+  }
+}
+
+/** Normal view and PDF: hide the joint fill where a panel was removed. */
+function drawClearedPanels(svg, panels, widthMm, heightMm) {
+  for (const panel of panels) {
+    const points = panelOutline(panel, widthMm, heightMm);
+    if (points.length < 3) continue;
+    svgEl('polygon', {
+      points: points.map(([x, y]) => `${x},${-y}`).join(' '),
+      fill: '#efefef',
+      stroke: 'none',
     }, svg);
   }
 }

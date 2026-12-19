@@ -177,5 +177,7 @@ test('the colour page keeps removed panels in its own storage and reset clears t
   assert.match(app, /Удалить панели/);
   assert.match(app, /Вернуть панели/);
   assert.match(app, /Убрано вручную/);
+  assert.match(app, /drawClearedPanels/);
+  assert.match(app, /fill: '#efefef'/);
   assert.doesNotMatch(app, /thermopanel-calc-prof/);
 });
