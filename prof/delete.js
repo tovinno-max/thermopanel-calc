@@ -1,0 +1,224 @@
+function wallPanels(row) {
+  return row.placedPanels || row.layout.panels;
+}
+
+function deleteBar() {
+  const board = document.createElement('section');
+  board.className = 'delete-board';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'text-btn delete-toggle';
+  button.textContent = 'Удалить панели';
+  button.setAttribute('aria-pressed', String(Boolean(deleteMode)));
+  button.title = 'Нажмите на панель, чтобы убрать её или вернуть обратно';
+  button.addEventListener('click', () => {
+    deleteMode = !deleteMode;
+    mount();
+  });
+  const hint = document.createElement('p');
+  hint.className = 'delete-hint';
+  hint.hidden = !deleteMode;
+  hint.textContent = 'Нажмите на панель, чтобы убрать её или вернуть обратно';
+  board.append(button, hint);
+  return board;
+}
+
+function restorePanelsButton(wall) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'text-btn restore-panels';
+  button.dataset.restorePanels = '1';
+  button.hidden = true;
+  button.addEventListener('click', () => {
+    wall.removedPanels = [];
+    refresh();
+    saveNow();
+  });
+  return button;
+}
+
+function drawRemovedGhosts(svg, row) {
+  if (!deleteMode || !svg.isConnected || !row || row.layout?.overflow) return;
+  const gone = wallPanels(row).filter((panel) => isRemoved(row.wall, panel));
+  for (const panel of gone) {
+    const points = panelOutline(panel, row.widthMm, row.heightMm);
+    if (points.length < 3) continue;
+    svgEl('polygon', {
+      points: points.map(([x, y]) => `${x},${-y}`).join(' '),
+      fill: 'rgba(255, 255, 255, 0.72)',
+      stroke: '#1a1a1a',
+      'stroke-width': 1.7,
+      'stroke-dasharray': '8 5',
+      'stroke-linejoin': 'miter',
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+  }
+}
+
+function syncRemovedUi(row) {
+  const article = wallsEl.querySelector(`[data-id="${cssEscape(row.wall.id)}"]`);
+  if (!article) return;
+  const svg = article.querySelector('svg');
+  if (svg) svg.classList.toggle('delete-mode', Boolean(deleteMode));
+  const button = article.querySelector('[data-restore-panels]');
+  if (!button) return;
+  const count = row.removedCount || 0;
+  button.hidden = count < 1;
+  button.textContent = `Вернуть панели (${count})`;
+}
+
+const fillCardBuiltin = fillCard;
+fillCard = function (row) {
+  fillCardBuiltin(row);
+  syncRemovedUi(row);
+};
+
+const deletePointers = new Map();
+let deleteGesture = null;
+const DELETE_SLOP_PX = 8;
+
+function bindDeleteMode(svg, wall) {
+  if (svg.dataset.deleteBound === '1') return;
+  svg.dataset.deleteBound = '1';
+  svg.addEventListener('pointerdown', (event) => {
+    if (!deleteMode) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    deletePointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+      startX: event.clientX,
+      startY: event.clientY,
+      svg,
+      wall,
+    });
+    try {
+      svg.setPointerCapture(event.pointerId);
+    } catch {
+      /* Synthetic events in tests have nothing to capture. */
+    }
+    document.documentElement.classList.add('drag-lock');
+    beginDeleteGesture(svg, wall);
+  }, { capture: true, passive: false });
+
+  svg.addEventListener('pointermove', (event) => {
+    if (!deleteMode) return;
+    const point = deletePointers.get(event.pointerId);
+    if (!point || point.svg !== svg) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    moveDeleteGesture(svg, wall);
+  }, { capture: true, passive: false });
+
+  const end = (event) => {
+    if (!deleteMode && !deletePointers.has(event.pointerId)) return;
+    const point = deletePointers.get(event.pointerId);
+    if (!point || point.svg !== svg) return;
+    event.stopImmediatePropagation();
+    const tap = deleteGesture && deleteGesture.mode === 'tap' && deletePointers.size === 1;
+    const tapX = point.startX;
+    const tapY = point.startY;
+    deletePointers.delete(event.pointerId);
+    const left = [...deletePointers.values()].filter((item) => item.svg === svg);
+    if (left.length === 0) {
+      svg.classList.remove('dragging');
+      if (deletePointers.size === 0) document.documentElement.classList.remove('drag-lock');
+      deleteGesture = null;
+      if (tap) togglePanelAt(svg, wall, tapX, tapY);
+      else saveNow();
+      return;
+    }
+    beginDeleteGesture(svg, wall);
+  };
+  svg.addEventListener('pointerup', end, { capture: true });
+  svg.addEventListener('pointercancel', end, { capture: true });
+}
+
+function deletePointsOn(svg) {
+  return [...deletePointers.values()].filter((point) => point.svg === svg);
+}
+
+function beginDeleteGesture(svg, wall) {
+  const pts = deletePointsOn(svg);
+  ensureView(wall);
+  if (pts.length >= 2) {
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+    const midX = (pts[0].x + pts[1].x) / 2;
+    const midY = (pts[0].y + pts[1].y) / 2;
+    deleteGesture = {
+      mode: 'view',
+      dist,
+      midX,
+      midY,
+      mm: wall.view.mmPerPx,
+      world: clientToWorld(svg, wall, midX, midY),
+    };
+    svg.classList.add('dragging');
+    return;
+  }
+  if (pts.length === 1) {
+    deleteGesture = {
+      mode: 'tap',
+      x: pts[0].x,
+      y: pts[0].y,
+      ox: wall.offsetX,
+      oy: wall.offsetY,
+      mm: wall.view.mmPerPx || mmPerPxOf(svg),
+    };
+  }
+}
+
+function moveDeleteGesture(svg, wall) {
+  const pts = deletePointsOn(svg);
+  if (!deleteGesture) beginDeleteGesture(svg, wall);
+  if (!deleteGesture) return;
+  if (deleteGesture.mode === 'view' && pts.length >= 2) {
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+    const midX = (pts[0].x + pts[1].x) / 2;
+    const midY = (pts[0].y + pts[1].y) / 2;
+    const fit = wall.view.fit || deleteGesture.mm;
+    const next = clampMm(deleteGesture.mm * (deleteGesture.dist / dist), fit);
+    applyZoom(wall, svg, midX, midY, next, deleteGesture.world);
+    refresh();
+    return;
+  }
+  if (pts.length !== 1) return;
+  const moved = Math.hypot(pts[0].x - pts[0].startX, pts[0].y - pts[0].startY);
+  if (deleteGesture.mode === 'tap' && moved < DELETE_SLOP_PX) return;
+  deleteGesture.mode = 'sheets';
+  svg.classList.add('dragging');
+  const dx = (pts[0].x - deleteGesture.x) * deleteGesture.mm;
+  const dy = -(pts[0].y - deleteGesture.y) * deleteGesture.mm;
+  wall.offsetX = deleteGesture.ox + dx;
+  wall.offsetY = deleteGesture.oy + dy;
+  refresh();
+}
+
+function togglePanelAt(svg, wall, clientX, clientY) {
+  const row = lastRows.find((item) => item.wall === wall);
+  if (!row || row.layout.overflow) return;
+  const world = clientToWorld(svg, wall, clientX, clientY);
+  const panel = hitPanel(
+    wallPanels(row),
+    world.x,
+    world.y,
+    row.widthMm,
+    row.heightMm,
+    wall.openings || [],
+  );
+  if (!panel) return;
+  wall.removedPanels = toggleRemovedPanel(wall.removedPanels, panelKey(panel));
+  refresh();
+  saveNow();
+}
+
+const bindDragBuiltin = bindDrag;
+bindDrag = function (svg, wall) {
+  bindDragBuiltin(svg, wall);
+  bindDeleteMode(svg, wall);
+};
+
+mount();
