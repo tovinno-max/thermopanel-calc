@@ -18,7 +18,8 @@ export function colorAppSource() {
     "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
     `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
 import { brickFaces, clipPolygon, fitOpeningLabel } from './masonry.js';
-import { BRICK_COLORS, JOINT_CHOICES, findColor, jointHex } from './palette.js';`,
+import { BRICK_COLORS, JOINT_CHOICES, findColor, jointHex } from './palette.js';
+import { applyRemovedPanels, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';`,
     'imports',
   );
   app = once(
@@ -29,6 +30,7 @@ import { BRICK_COLORS, JOINT_CHOICES, findColor, jointHex } from './palette.js';
   jointId: 'sample',
   mode: 'color',
   showBounds: false,
+  deleteMode: false,
 };
 const loaded = load();`,
     'appearance',
@@ -46,6 +48,80 @@ const loaded = load();`,
     'save',
   );
   app = once(app, '  wallsEl.replaceChildren();', '  wallsEl.replaceChildren(colorBar());', 'bar');
+  app = once(
+    app,
+    `    step: 10,
+    openings: [],
+  });`,
+    `    step: 10,
+    openings: [],
+    removedPanels: [],
+  });`,
+    'new wall',
+  );
+  app = once(
+    app,
+    `  const applied = applyOpenings(layout, widthMm, heightMm, wall.openings || []);
+  const openingArea = applied.openingAreaMm2 / 1_000_000;
+  return {
+    wall,
+    widthMm,
+    heightMm,
+    area: Math.max(0, gross - openingArea),
+    openingArea,
+    layout: applied.layout,
+    sliver: applied.sliver,
+    order: applied.layout.overflow ? 0 : panelsWithMargin(applied.layout.total),
+  };`,
+    `  const applied = applyOpenings(layout, widthMm, heightMm, wall.openings || []);
+  const openingArea = applied.openingAreaMm2 / 1_000_000;
+  const placed = applied.layout;
+  const removed = applyRemovedPanels(placed, wall.removedPanels);
+  return {
+    wall,
+    widthMm,
+    heightMm,
+    area: Math.max(0, gross - openingArea),
+    openingArea,
+    layout: removed.layout,
+    placedPanels: placed.overflow ? [] : placed.panels,
+    removedCount: removed.removedCount,
+    sliver: applied.sliver,
+    order: removed.layout.overflow ? 0 : panelsWithMargin(removed.layout.total),
+  };`,
+    'removed panels',
+  );
+  app = once(
+    app,
+    '    openings: parseProfOpenings(value.openings),',
+    '    openings: parseProfOpenings(value.openings),\n    removedPanels: parseRemovedPanels(value.removedPanels),',
+    'parse removed',
+  );
+  app = once(
+    app,
+    `    wall.offsetX = DEFAULT_OFFSET_X;
+    wall.offsetY = DEFAULT_OFFSET_Y;
+    refresh();
+    saveNow();`,
+    `    wall.offsetX = DEFAULT_OFFSET_X;
+    wall.offsetY = DEFAULT_OFFSET_Y;
+    wall.removedPanels = [];
+    refresh();
+    saveNow();`,
+    'reset removed',
+  );
+  app = once(
+    app,
+    '  article.append(fields, openingSection(wall), stage, warn, stats);',
+    '  article.append(fields, openingSection(wall), stage, warn, restorePanelsButton(wall), stats);',
+    'restore button',
+  );
+  app = once(
+    app,
+    '    lines.push(`Панелей: ${row.layout.total} (целых ${row.layout.whole}, с подрезкой ${row.layout.cut})`);',
+    '    lines.push(`Панелей: ${row.layout.total} (целых ${row.layout.whole}, с подрезкой ${row.layout.cut})`);\n    if (row.removedCount > 0) lines.push(`Убрано вручную: ${row.removedCount} шт.`);',
+    'copy removed',
+  );
   app = once(
     app,
     `  for (const panel of layout.panels) {
@@ -142,7 +218,7 @@ const loaded = load();`,
   app = once(
     app,
     'size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м`,',
-    'size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м, ${colorCaption()}`,',
+    'size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м, ${colorCaption()}${row.removedCount > 0 ? `, Убрано вручную: ${row.removedCount} шт.` : \'\'}`,',
     'pdf',
   );
   if (app.includes("thermopanel-calc-prof")) throw new Error('color page still uses the prof storage key');
@@ -178,7 +254,17 @@ export function colorStyleSource() {
   .joint-row .text-btn, .mode-row .text-btn { flex: 1 1 auto; }
 }
 .bounds-toggle { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.delete-hint { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.restore-panels { align-self: start; margin: 8px 0 0; }
+.drawing.delete-mode { cursor: pointer; }
+.drawing.delete-mode.dragging { cursor: grabbing; }
 `;
+}
+
+export function colorRemovedSource() {
+  return readFileSync(resolve(here, 'removed.mjs'), 'utf8')
+    .replaceAll("from '../v2/layout.js'", "from './layout.js'")
+    .replaceAll("from './masonry.mjs'", "from './masonry.js'");
 }
 
 export function colorMasonrySource() {
