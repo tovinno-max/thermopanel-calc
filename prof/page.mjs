@@ -21,7 +21,7 @@ export function profPageAppSource() {
     app,
     "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
     `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
-import { applyRemovedPanels, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';`,
+import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';`,
     'imports',
   );
   app = once(app, 'const loaded = load();', 'let deleteMode = false;\nconst loaded = load();', 'delete mode');
@@ -105,6 +105,15 @@ import { applyRemovedPanels, hitPanel, isRemoved, panelKey, panelOutline, parseR
     'size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м`,',
     'size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м${row.removedCount > 0 ? `, Убрано вручную: ${row.removedCount} шт.` : \'\'}`,',
     'pdf removed',
+  );
+  app = once(
+    app,
+    `  for (const panel of layout.panels) {
+    const points = outlineOf(panel.orientation)`,
+    `  drawClearedPanels(svg, row);
+  for (const panel of layout.panels) {
+    const points = outlineOf(panel.orientation)`,
+    'clear grid',
   );
   app = once(app, '  drawProfOpenings(svg, row);', '  drawRemovedGhosts(svg, row);\n  drawProfOpenings(svg, row);', 'ghosts');
   app = once(app, 'Площадь проёмов:', 'Площадь вырезов:', 'summary cutouts');

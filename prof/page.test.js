@@ -69,6 +69,8 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.doesNotMatch(app, /thermopanel-calc-v2/);
   assert.match(app, /removedPanels: parseRemovedPanels/);
   assert.match(app, /wall\.removedPanels = \[\]/);
+  assert.match(app, /drawClearedPanels\(svg, row\);\n  for \(const panel of layout\.panels\)/);
+  assert.match(app, /fill: '#efefef'/);
   assert.match(app, /Удалить панели/);
   assert.match(app, /Вернуть панели/);
   assert.match(app, /Убрано вручную/);

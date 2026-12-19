@@ -37,6 +37,19 @@ function restorePanelsButton(wall) {
   return button;
 }
 
+function drawClearedPanels(svg, row) {
+  if (!row || row.layout?.overflow) return;
+  const gone = wallPanels(row).filter((panel) => isRemoved(row.wall, panel));
+  for (const points of clearedOutlines(gone, row.widthMm, row.heightMm)) {
+    if (points.length < 3) continue;
+    svgEl('polygon', {
+      points: points.map(([x, y]) => `${x},${-y}`).join(' '),
+      fill: '#efefef',
+      stroke: 'none',
+    }, svg);
+  }
+}
+
 function drawRemovedGhosts(svg, row) {
   if (!deleteMode || !svg.isConnected || !row || row.layout?.overflow) return;
   const gone = wallPanels(row).filter((panel) => isRemoved(row.wall, panel));
