@@ -19,7 +19,8 @@ export function colorAppSource() {
     `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
 import { brickFaces, clipPolygon, fitOpeningLabel } from './masonry.js';
 import { BRICK_COLORS, JOINT_CHOICES, findColor, jointHex } from './palette.js';
-import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';`,
+import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';
+import { shouldToggleDeletedPanel } from './gesture.js';`,
     'imports',
   );
   app = once(
@@ -309,6 +310,10 @@ export function colorStyleSource() {
 .drawing.delete-mode { cursor: pointer; }
 .drawing.delete-mode.dragging { cursor: grabbing; }
 `;
+}
+
+export function colorGestureSource() {
+  return readFileSync(resolve(here, 'gesture.mjs'), 'utf8');
 }
 
 export function colorRemovedSource() {

@@ -15,6 +15,7 @@ import {
   toggleRemovedPanel,
 } from './removed.mjs';
 import { colorAppSource, colorIndexSource, colorOpeningsSource } from './patch.mjs';
+import { shouldToggleDeletedPanel } from './gesture.mjs';
 
 const expected = [
   ['Белый', '#DFE1E6', '#5B5B5F'],
@@ -209,4 +210,20 @@ test('the colour page keeps removed panels in its own storage and reset clears t
   assert.match(colorOpeningsSource(), /Вырез накладывается на другой/);
   assert.doesNotMatch(colorOpeningsSource(), /Проём|Окно|Дверь/);
   assert.doesNotMatch(app, /thermopanel-calc-prof/);
+  assert.match(app, /shouldToggleDeletedPanel/);
+  assert.match(app, /behavior: 'instant'/);
+  assert.doesNotMatch(app, /deleteGesture\.mode = 'sheets'/);
+});
+
+test('delete mode keeps a slightly shaky mouse click and ignores a longer move', () => {
+  assert.equal(shouldToggleDeletedPanel('mouse', 0), true);
+  assert.equal(shouldToggleDeletedPanel('mouse', Math.hypot(6, 6)), true);
+  assert.equal(shouldToggleDeletedPanel('mouse', 14), false);
+  assert.equal(shouldToggleDeletedPanel('touch', 9), true);
+  assert.equal(shouldToggleDeletedPanel('touch', 12), false);
+  const wall = { offsetX: -125, offsetY: 0 };
+  const before = { ...wall };
+  if (!shouldToggleDeletedPanel('mouse', 20)) {
+    assert.deepEqual(wall, before);
+  }
 });

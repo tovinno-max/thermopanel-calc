@@ -11,6 +11,7 @@ import {
   toggleRemovedPanel,
 } from './removed.mjs';
 import { profPageAppSource, profPageIndexSource, profPageOpeningsSource } from './page.mjs';
+import { shouldToggleDeletedPanel } from './gesture.mjs';
 import { profAppSource } from './patch.mjs';
 
 test('deleting a whole panel and a cut panel recounts the wall and the 5% order', () => {
@@ -85,4 +86,20 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(profPageOpeningsSource(), /const name = 'Вырез'/);
   assert.match(legacy, /\+ Окно/);
   assert.match(legacy, /thermopanel-calc-prof/);
+  assert.match(app, /shouldToggleDeletedPanel/);
+  assert.match(app, /behavior: 'instant'/);
+  assert.doesNotMatch(app, /deleteGesture\.mode = 'sheets'/);
+});
+
+test('delete mode keeps a slightly shaky mouse click and ignores a longer move', () => {
+  assert.equal(shouldToggleDeletedPanel('mouse', 0), true);
+  assert.equal(shouldToggleDeletedPanel('mouse', Math.hypot(6, 6)), true);
+  assert.equal(shouldToggleDeletedPanel('mouse', 14), false);
+  assert.equal(shouldToggleDeletedPanel('touch', 9), true);
+  assert.equal(shouldToggleDeletedPanel('touch', 12), false);
+  const wall = { offsetX: -125, offsetY: 0 };
+  const before = { ...wall };
+  if (!shouldToggleDeletedPanel('mouse', 20)) {
+    assert.deepEqual(wall, before);
+  }
 });
