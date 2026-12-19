@@ -51,7 +51,7 @@ export function brickFaces(panel, color, widthMm, heightMm, openings) {
 
 /** Label that stays inside its own opening, even when the next opening is flush against it. */
 export function fitOpeningLabel(opening, mmPerPx) {
-  const name = opening.kind === 'door' ? 'Дверь' : 'Окно';
+  const name = 'Вырез';
   const size = `${Math.round(opening.widthMm)}×${Math.round(opening.heightMm)}`;
   const measure = (line, fontPx) => line.length * fontPx * 0.72;
   const scale = mmPerPx > 0 ? mmPerPx : 1;
