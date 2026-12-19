@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { profAppSource, profIndexSource, profOpeningsSource, profStyleSource } from './prof/patch.mjs';
-import { profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profRemovedSource } from './prof/page.mjs';
+import { profGestureSource, profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profRemovedSource } from './prof/page.mjs';
 import { colorAppSource, colorIndexSource, colorMasonrySource, colorOpeningsSource, colorPaletteSource, colorRemovedSource, colorStyleSource } from './color/patch.mjs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
@@ -146,6 +146,7 @@ function publishSite(): Plugin {
       writeFileSync(resolve(profDir, 'app.js'), profPageAppSource());
       writeFileSync(resolve(profDir, 'openings.js'), profPageOpeningsSource());
       writeFileSync(resolve(profDir, 'removed.js'), profRemovedSource());
+      writeFileSync(resolve(profDir, 'gesture.js'), profGestureSource());
       writeFileSync(resolve(profDir, 'styles.css'), profPageStyleSource());
       writeFileSync(resolve(profDir, 'labels.js'), testLabelsSource());
       for (const file of ['layout.js', 'steps.js', 'favicon.svg']) {
@@ -259,6 +260,7 @@ function profAsset(path: string): { body: string; type: string } | null {
   if (name === 'app.js') return { body: profPageAppSource(), type: types['.js'] };
   if (name === 'openings.js') return { body: profPageOpeningsSource(), type: types['.js'] };
   if (name === 'removed.js') return { body: profRemovedSource(), type: types['.js'] };
+  if (name === 'gesture.js') return { body: profGestureSource(), type: types['.js'] };
   if (name === 'styles.css') return { body: profPageStyleSource(), type: types['.css'] };
   if (name === 'labels.js') return { body: testLabelsSource(), type: types['.js'] };
   if (name === 'OFL.txt') return { body: readFileSync(resolve('v2/fonts/OFL.txt'), 'utf8'), type: types['.txt'] };

@@ -21,7 +21,8 @@ export function profPageAppSource() {
     app,
     "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
     `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
-import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';`,
+import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';
+import { shouldToggleDeletedPanel } from './gesture.js';`,
     'imports',
   );
   app = once(app, 'const loaded = load();', 'let deleteMode = false;\nconst loaded = load();', 'delete mode');
@@ -179,6 +180,10 @@ export function profPageOpeningsSource() {
     .replaceAll('Проём выходит за стену.', 'Вырез выходит за стену.')
     .replaceAll('Проём накладывается на другой.', 'Вырез накладывается на другой.')
     .replace("const name = opening.kind === 'door' ? 'Дверь' : 'Окно';", "const name = 'Вырез';");
+}
+
+export function profGestureSource() {
+  return readFileSync(resolve(here, 'gesture.mjs'), 'utf8');
 }
 
 export function profRemovedSource() {
