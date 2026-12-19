@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { profAppSource, profIndexSource, profOpeningsSource, profStyleSource } from './prof/patch.mjs';
-import { colorAppSource, colorIndexSource, colorMasonrySource, colorPaletteSource, colorRemovedSource, colorStyleSource } from './color/patch.mjs';
+import { colorAppSource, colorIndexSource, colorMasonrySource, colorOpeningsSource, colorPaletteSource, colorRemovedSource, colorStyleSource } from './color/patch.mjs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import * as esbuild from 'esbuild';
@@ -159,7 +159,7 @@ function publishSite(): Plugin {
       writeFileSync(resolve(colorDir, 'palette.js'), colorPaletteSource());
       writeFileSync(resolve(colorDir, 'masonry.js'), colorMasonrySource());
       writeFileSync(resolve(colorDir, 'removed.js'), colorRemovedSource());
-      writeFileSync(resolve(colorDir, 'openings.js'), profOpeningsSource());
+      writeFileSync(resolve(colorDir, 'openings.js'), colorOpeningsSource());
       writeFileSync(resolve(colorDir, 'labels.js'), testLabelsSource());
       for (const file of ['layout.js', 'steps.js', 'favicon.svg']) {
         cpSync(resolve('v2', file), resolve(colorDir, file));
@@ -237,7 +237,7 @@ function colorAsset(path: string): { body: string; type: string } | null {
   if (name === 'palette.js') return { body: colorPaletteSource(), type: types['.js'] };
   if (name === 'masonry.js') return { body: colorMasonrySource(), type: types['.js'] };
   if (name === 'removed.js') return { body: colorRemovedSource(), type: types['.js'] };
-  if (name === 'openings.js') return { body: profOpeningsSource(), type: types['.js'] };
+  if (name === 'openings.js') return { body: colorOpeningsSource(), type: types['.js'] };
   if (name === 'labels.js') return { body: testLabelsSource(), type: types['.js'] };
   if (name === 'OFL.txt') return { body: readFileSync(resolve('v2/fonts/OFL.txt'), 'utf8'), type: types['.txt'] };
   if (['layout.js', 'steps.js', 'favicon.svg'].includes(name)) {
