@@ -7,12 +7,14 @@ import { BRICK_COLORS, JOINT_CHOICES, brickTone, findColor, jointHex } from './p
 import { brickFaces, clipPolygon, fitOpeningLabel } from './masonry.mjs';
 import {
   applyRemovedPanels,
+  clearedOutlines,
   hitPanel,
   panelKey,
   parseRemovedPanels,
+  pointInPolygon,
   toggleRemovedPanel,
 } from './removed.mjs';
-import { colorAppSource } from './patch.mjs';
+import { colorAppSource, colorIndexSource, colorOpeningsSource } from './patch.mjs';
 
 const expected = [
   ['Белый', '#DFE1E6', '#5B5B5F'],
@@ -80,7 +82,7 @@ test('an opening label stays inside its own opening when the next one is flush a
     }
   }
   const tight = fitOpeningLabel(windowOpening, 16);
-  assert.deepEqual(tight.lines, ['Окно', '1200×1400']);
+  assert.deepEqual(tight.lines, ['Вырез', '1200×1400']);
 });
 
 test('the colour page does not replace the root, trial, or prof storage keys', () => {
@@ -169,6 +171,23 @@ test('a tap on a panel hits that panel, and a tap inside an opening hits none', 
   assert.equal(hitPanel(layout.panels, 2600, 1600, 10_000, 3000, [opening]), null);
 });
 
+test('two neighbouring removed panels become one outline with no shared seam', () => {
+  const layout = layoutWall(10_000, 3000, -125, 0);
+  const left = layout.panels.find((panel) => panel.row === 0 && panel.column === 0);
+  const right = layout.panels.find((panel) => panel.row === 0 && panel.column === 1);
+  assert.ok(left && right);
+  const outlines = clearedOutlines([left, right], 10_000, 3000);
+  assert.equal(outlines.length, 1);
+  assert.equal(pointInPolygon(left.x + 400, left.y + 200, outlines[0]), true);
+  assert.equal(pointInPolygon(right.x + 200, right.y + 200, outlines[0]), true);
+  const seamX = left.x + 1000;
+  const seamHits = outlines[0].filter((point, index) => {
+    const next = outlines[0][(index + 1) % outlines[0].length];
+    return Math.abs(point[0] - seamX) < 0.2 && Math.abs(next[0] - seamX) < 0.2;
+  });
+  assert.equal(seamHits.length, 0);
+});
+
 test('the colour page keeps removed panels in its own storage and reset clears them', () => {
   const app = colorAppSource();
   assert.match(app, /thermopanel-calc-color/);
@@ -179,5 +198,15 @@ test('the colour page keeps removed panels in its own storage and reset clears t
   assert.match(app, /Убрано вручную/);
   assert.match(app, /drawClearedPanels/);
   assert.match(app, /fill: '#efefef'/);
+  assert.match(app, /Добавить вырез/);
+  assert.match(app, /Вырезов нет\./);
+  assert.match(app, /Удалить вырез/);
+  assert.match(app, /Площадь вырезов/);
+  assert.match(app, /item\.type/);
+  assert.doesNotMatch(app, /\+ Окно|\+ Дверь|Проём|проём/);
+  assert.match(colorIndexSource(), /Вырезы вычитаются из площади/);
+  assert.match(colorOpeningsSource(), /Вырез выходит за стену/);
+  assert.match(colorOpeningsSource(), /Вырез накладывается на другой/);
+  assert.doesNotMatch(colorOpeningsSource(), /Проём|Окно|Дверь/);
   assert.doesNotMatch(app, /thermopanel-calc-prof/);
 });

@@ -91,6 +91,119 @@ export function panelOutline(panel, widthMm, heightMm) {
 }
 
 /**
+ * One filled outline for every removed panel. Shared edges disappear, so the
+ * empty place stays a flat #efefef field with no seam between neighbours.
+ */
+export function clearedOutlines(panels, widthMm, heightMm) {
+  const polygons = (Array.isArray(panels) ? panels : [])
+    .map((panel) => panelOutline(panel, widthMm, heightMm))
+    .filter((points) => points.length >= 3);
+  return unionPolygons(polygons);
+}
+
+export function unionPolygons(polygons) {
+  const rects = [];
+  for (const polygon of polygons) rects.push(...rectsOf(polygon));
+  if (!rects.length) return [];
+  const xs = uniqueSorted(rects.flatMap((rect) => [rect.x0, rect.x1]));
+  const ys = uniqueSorted(rects.flatMap((rect) => [rect.y0, rect.y1]));
+  const cols = xs.length - 1;
+  const rows = ys.length - 1;
+  if (cols < 1 || rows < 1) return [];
+  const covered = Array.from({ length: rows }, () => Array(cols).fill(false));
+  for (let row = 0; row < rows; row += 1) {
+    const y = (ys[row] + ys[row + 1]) / 2;
+    for (let col = 0; col < cols; col += 1) {
+      const x = (xs[col] + xs[col + 1]) / 2;
+      covered[row][col] = rects.some((rect) => x > rect.x0 && x < rect.x1 && y > rect.y0 && y < rect.y1);
+    }
+  }
+  const edges = [];
+  const add = (x1, y1, x2, y2) => edges.push({ x1, y1, x2, y2, used: false });
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      if (!covered[row][col]) continue;
+      const x0 = xs[col];
+      const x1 = xs[col + 1];
+      const y0 = ys[row];
+      const y1 = ys[row + 1];
+      if (row === 0 || !covered[row - 1][col]) add(x0, y0, x1, y0);
+      if (col === cols - 1 || !covered[row][col + 1]) add(x1, y0, x1, y1);
+      if (row === rows - 1 || !covered[row + 1][col]) add(x1, y1, x0, y1);
+      if (col === 0 || !covered[row][col - 1]) add(x0, y1, x0, y0);
+    }
+  }
+  return stitch(edges);
+}
+
+function rectsOf(polygon) {
+  const ys = uniqueSorted(polygon.map((point) => point[1]));
+  const rects = [];
+  for (let index = 0; index < ys.length - 1; index += 1) {
+    const y0 = ys[index];
+    const y1 = ys[index + 1];
+    if (!(y1 - y0 > 1e-6)) continue;
+    const mid = (y0 + y1) / 2;
+    const xs = [];
+    for (let edge = 0; edge < polygon.length; edge += 1) {
+      const a = polygon[edge];
+      const b = polygon[(edge + 1) % polygon.length];
+      if ((a[1] > mid) === (b[1] > mid)) continue;
+      const t = (mid - a[1]) / ((b[1] - a[1]) || 1e-12);
+      xs.push(a[0] + (b[0] - a[0]) * t);
+    }
+    xs.sort((a, b) => a - b);
+    for (let pair = 0; pair + 1 < xs.length; pair += 2) {
+      if (xs[pair + 1] - xs[pair] > 1e-6) rects.push({ x0: xs[pair], y0, x1: xs[pair + 1], y1 });
+    }
+  }
+  return rects;
+}
+
+function uniqueSorted(values) {
+  return [...new Set(values.map((value) => Math.round(value * 1000) / 1000))].sort((a, b) => a - b);
+}
+
+function stitch(edges) {
+  const key = (x, y) => `${x},${y}`;
+  const outgoing = new Map();
+  for (const edge of edges) {
+    const start = key(edge.x1, edge.y1);
+    if (!outgoing.has(start)) outgoing.set(start, []);
+    outgoing.get(start).push(edge);
+  }
+  const polygons = [];
+  for (const edge of edges) {
+    if (edge.used) continue;
+    const points = [];
+    let current = edge;
+    for (let guard = 0; guard < edges.length + 2; guard += 1) {
+      current.used = true;
+      points.push([current.x1, current.y1]);
+      const next = (outgoing.get(key(current.x2, current.y2)) || []).find((item) => !item.used);
+      if (!next) break;
+      current = next;
+      if (current === edge) break;
+    }
+    if (points.length >= 3) polygons.push(simplify(points));
+  }
+  return polygons;
+}
+
+function simplify(points) {
+  const out = [];
+  for (let index = 0; index < points.length; index += 1) {
+    const prev = points[(index + points.length - 1) % points.length];
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    const straight = (prev[0] === current[0] && current[0] === next[0])
+      || (prev[1] === current[1] && current[1] === next[1]);
+    if (!straight) out.push(current);
+  }
+  return out;
+}
+
+/**
  * Topmost panel under a point on the wall. Openings are ignored so a tap
  * inside a window or door does not remove the panel that was cut around it.
  */
