@@ -12,6 +12,7 @@ import {
   toggleRemovedPanel,
 } from './removed.mjs';
 import { bustProfAssets, profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profPublishedFiles } from './page.mjs';
+import { WALL_LIMIT, canDuplicateWall, copyWall, duplicateWallName, insertWallCopy, wallLimit } from './duplicate.mjs';
 import { shouldToggleDeletedPanel } from './gesture.mjs';
 import { profAppSource } from './patch.mjs';
 
@@ -136,8 +137,28 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(app, /behavior: 'instant'/);
   assert.doesNotMatch(app, /deleteGesture\.mode = 'sheets'/);
   assert.doesNotMatch(app, /deleteBar\(/);
-  assert.match(app, /actions\.append\(stepControl\(wall\), deleteModeButton\(\), resetButton\(wall\)/);
+  assert.match(app, /arrows\.append\(nudgeControl\(wall\), stepControl\(wall\), deleteModeButton\(\), duplicateWallButton\(wall\)\)/);
+  assert.match(app, /actions\.append\(resetButton\(wall\), viewControl\(wall, article, svg\)\)/);
   assert.match(app, /tools\.append\(arrows, actions, deleteHint\(\), restorePanelsButton\(wall\)\)/);
+  assert.match(app, /Дублировать стену/);
+  assert.match(app, /kind: 'cut'/);
+  assert.match(app, /openings: \[\], removedPanels: \[\]/);
+  assert.match(app, /renderOpeningList\(wall, list \|\| wallOpeningList\(wall\)\)/);
+  assert.match(app, /renderOpeningList\(wall, card\.parentElement\)/);
+  assert.match(app, /if \(event\.pointerType !== 'mouse'\) document\.documentElement\.classList\.add\('drag-lock'\)/);
+  assert.match(app, /function wallLimit\(\)/);
+  assert.equal(wallLimit(), 30);
+  const mountAt = app.indexOf('\nmount();');
+  const limitAt = app.indexOf('function wallLimit()');
+  assert.ok(mountAt > 0 && limitAt > mountAt);
+  assert.doesNotMatch(app, /size: `\$\{formatMeters\(row\.wall\.widthM\)\}×\$\{formatMeters\(row\.wall\.heightM\)\} м\$\{row\.removedCount/);
+  assert.match(app, /size: `\$\{formatMeters\(row\.wall\.widthM\)\}×\$\{formatMeters\(row\.wall\.heightM\)\} м`/);
+  assert.match(app, /Убрано вручную: \$\{row\.removedCount\} шт\./);
+  assert.match(profPageStyleSource(), /scrollbar-gutter: stable/);
+  assert.match(profPageStyleSource(), /html\.drag-lock,\nhtml\.drag-lock body \{\n  overflow: visible;\n  overflow-x: hidden;\n  touch-action: none;\n\}/);
+  assert.match(profPageStyleSource(), /\.wall\.fullscreen \.duplicate-wall \{ display: none; \}/);
+  assert.match(profPageStyleSource(), /\.wall\.fullscreen \.openings/);
+  assert.match(profPageStyleSource(), /\.arrows-row \{ flex-wrap: wrap; \}/);
   assert.match(app, /draggable', 'false'/);
   assert.match(app, /stroke: '#dc2626'/);
   assert.match(app, /keepScroll\(\(\) => \{\n    const row = lastRows\.find/);
@@ -148,6 +169,7 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(profPageStyleSource(), /overflow-anchor: none/);
   assert.match(profPageStyleSource(), /\.restore-panels\[data-empty="1"\]/);
   assert.match(profPageStyleSource(), /\.delete-hint\[data-on="0"\]/);
+  assert.match(profPageStyleSource(), /\.delete-hint \{\n  flex: none;\n  width: 100%;/);
   const published = profPublishedFiles('export {}', 'pdf');
   assert.match(published['index.html'], /href="\.\/styles\.css\?v=[0-9a-f]{8}"/);
   assert.match(published['index.html'], /src="\.\/app\.js\?v=[0-9a-f]{8}"/);
@@ -157,6 +179,62 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(published['removed.js'], /from '\.\/openings\.js\?v=[0-9a-f]{8}'/);
   const again = bustProfAssets({ 'app.js': "import './layout.js';", 'index.html': '<link href="./styles.css"><script src="./app.js">' });
   assert.equal(again.version.length, 8);
+});
+
+test('duplicating a wall copies offsets, cutouts and removed panels with new ids', () => {
+  const wall = {
+    id: 'wall-a',
+    name: 'Фасад',
+    widthM: 10,
+    heightM: 3,
+    offsetX: -115,
+    offsetY: 20,
+    step: 5,
+    openings: [{ id: 'cut-1', kind: 'cut', widthMm: 1200, heightMm: 1400, xMm: 200, yMm: 900 }],
+    removedPanels: ['0:1', '1:2'],
+  };
+  let n = 0;
+  const copy = copyWall(wall, () => `id-${++n}`);
+  assert.equal(copy.id, 'id-1');
+  assert.equal(copy.name, 'Фасад (копия)');
+  assert.equal(copy.widthM, 10);
+  assert.equal(copy.heightM, 3);
+  assert.equal(copy.offsetX, -115);
+  assert.equal(copy.offsetY, 20);
+  assert.equal(copy.step, 5);
+  assert.deepEqual(copy.removedPanels, ['0:1', '1:2']);
+  assert.notEqual(copy.removedPanels, wall.removedPanels);
+  assert.equal(copy.openings[0].id, 'id-2');
+  assert.notEqual(copy.openings[0].id, wall.openings[0].id);
+  assert.equal(copy.openings[0].xMm, 200);
+  assert.equal(copy.openings[0].kind, 'cut');
+  copy.openings[0].xMm = 400;
+  copy.removedPanels.push('2:0');
+  assert.equal(wall.openings[0].xMm, 200);
+  assert.deepEqual(wall.removedPanels, ['0:1', '1:2']);
+  assert.equal(duplicateWallName('я'.repeat(80)).length, 80);
+  assert.equal(duplicateWallName('я'.repeat(80)).endsWith(' (копия)'), false);
+  const walls = [{ id: 'wall-a', name: 'Фасад' }, { id: 'wall-b', name: 'Торец' }];
+  const inserted = insertWallCopy(walls, wall, () => `copy-${++n}`);
+  assert.equal(walls.length, 3);
+  assert.equal(walls[1].id, inserted.id);
+  assert.equal(walls[2].id, 'wall-b');
+  assert.equal(canDuplicateWall(29), true);
+  assert.equal(canDuplicateWall(WALL_LIMIT), false);
+  const packed = Array.from({ length: WALL_LIMIT }, (_, index) => ({ id: `w${index}` }));
+  packed[0] = wall;
+  assert.equal(insertWallCopy(packed, wall), null);
+  assert.equal(packed.length, WALL_LIMIT);
+});
+
+test('the summary PDF keeps removed panels off the narrow size column', () => {
+  const app = profPageAppSource();
+  const sizeAt = app.indexOf('size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м`');
+  assert.ok(sizeAt > 0);
+  const sizeLine = app.slice(sizeAt, app.indexOf('\n', sizeAt));
+  assert.equal(sizeLine.includes('Убрано'), false);
+  assert.match(app, /площадь \$\{wall\.area\}|area: `\$\{row\.openingArea > 0/);
+  assert.match(app, /Убрано вручную: \$\{row\.removedCount\} шт\./);
 });
 
 test('delete mode keeps a slightly shaky mouse click and ignores a longer move', () => {

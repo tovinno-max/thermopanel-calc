@@ -124,9 +124,16 @@ function keepScroll(run) {
   });
 }
 
+const deletePointers = new Map();
+let deleteGesture = null;
+
 function setDeleteMode(on) {
   keepScroll(() => {
     deleteMode = Boolean(on);
+    if (!deleteMode) {
+      deletePointers.clear();
+      deleteGesture = null;
+    }
     for (const button of document.querySelectorAll('.delete-toggle')) {
       button.setAttribute('aria-pressed', String(deleteMode));
     }
@@ -143,11 +150,10 @@ function setDeleteMode(on) {
 
 const mountBuiltin = mount;
 mount = function () {
+  deletePointers.clear();
+  deleteGesture = null;
   keepScroll(() => mountBuiltin());
 };
-
-const deletePointers = new Map();
-let deleteGesture = null;
 
 function bindDeleteMode(svg, wall) {
   if (svg.dataset.deleteBound === '1') return;
@@ -180,7 +186,7 @@ function bindDeleteMode(svg, wall) {
     } catch {
       /* Synthetic events in tests have nothing to capture. */
     }
-    document.documentElement.classList.add('drag-lock');
+    if (event.pointerType !== 'mouse') document.documentElement.classList.add('drag-lock');
     beginDeleteGesture(svg, wall);
   }, { capture: true, passive: false });
 
