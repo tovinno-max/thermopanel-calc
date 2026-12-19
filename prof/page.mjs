@@ -3,6 +3,7 @@
  * /color/ is still built from it.
  */
 
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +27,18 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
     'imports',
   );
   app = once(app, 'const loaded = load();', 'let deleteMode = false;\nconst loaded = load();', 'delete mode');
-  app = once(app, '  wallsEl.replaceChildren();', '  wallsEl.replaceChildren(deleteBar());', 'bar');
+  app = once(
+    app,
+    '  actions.append(stepControl(wall), resetButton(wall), viewControl(wall, article, svg));',
+    '  actions.append(stepControl(wall), deleteModeButton(), resetButton(wall), viewControl(wall, article, svg));',
+    'delete button',
+  );
+  app = once(
+    app,
+    '  tools.append(arrows, actions);',
+    '  tools.append(arrows, actions, deleteHint(), restorePanelsButton(wall));',
+    'delete tools',
+  );
   app = once(
     app,
     `    step: 10,
@@ -88,12 +100,6 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
     refresh();
     saveNow();`,
     'reset removed',
-  );
-  app = once(
-    app,
-    '  article.append(fields, openingSection(wall), stage, warn, stats);',
-    '  article.append(fields, openingSection(wall), stage, warn, restorePanelsButton(wall), stats);',
-    'restore button',
   );
   app = once(
     app,
@@ -166,13 +172,65 @@ export function profPageIndexSource() {
 
 export function profPageStyleSource() {
   return `${profStyleSource()}
-.delete-board { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; min-width: 0; }
-.delete-hint { margin: 0; color: var(--muted); font-size: 0.9rem; }
-.delete-toggle[aria-pressed="true"] { border-color: #1a1a1a; box-shadow: inset 0 0 0 1px #1a1a1a; }
-.restore-panels { align-self: start; margin: 8px 0 0; }
+html, body, .page, .summary, .wall, .stage, .canvas-wrap, .drawing, .tools, .stats {
+  overflow-anchor: none;
+}
+.actions-row { flex-wrap: wrap; }
+.delete-toggle { min-height: 44px; }
+.delete-toggle[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.delete-hint {
+  flex: 1 0 100%;
+  margin: 0;
+  min-height: 1.35em;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.delete-hint[data-on="0"] { visibility: hidden; }
+.restore-panels { align-self: start; min-height: 44px; }
+.restore-panels[data-empty="1"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.drawing { user-select: none; touch-action: none; }
 .drawing.delete-mode { cursor: pointer; }
 .drawing.delete-mode.dragging { cursor: grabbing; }
 `;
+}
+
+function bustLocalImports(source, version) {
+  return source
+    .replace(/(from\s+['"])(\.\/[^'"?]+\.js)(['"])/g, `$1$2?v=${version}$3`)
+    .replace(/(import\(['"])(\.\/[^'"?]+\.js)(['"]\))/g, `$1$2?v=${version}$3`);
+}
+
+/** Short content hash for /prof/ assets, then ?v= on the page and local imports. */
+export function bustProfAssets(files) {
+  const hash = createHash('sha256');
+  for (const name of Object.keys(files).sort()) {
+    hash.update(name);
+    hash.update('\0');
+    hash.update(files[name]);
+    hash.update('\0');
+  }
+  const version = hash.digest('hex').slice(0, 8);
+  const published = {};
+  for (const [name, body] of Object.entries(files)) {
+    if (name === 'index.html') {
+      published[name] = body
+        .replace('href="./styles.css"', `href="./styles.css?v=${version}"`)
+        .replace('src="./app.js"', `src="./app.js?v=${version}"`);
+    } else if (name.endsWith('.js') && typeof body === 'string') {
+      published[name] = bustLocalImports(body, version);
+    } else {
+      published[name] = body;
+    }
+  }
+  return { version, files: published };
 }
 
 export function profPageOpeningsSource() {
@@ -190,4 +248,19 @@ export function profRemovedSource() {
   return readFileSync(resolve(here, 'removed.mjs'), 'utf8')
     .replaceAll("from '../v2/layout.js'", "from './layout.js'")
     .replaceAll("from './openings.mjs'", "from './openings.js'");
+}
+
+export function profPublishedFiles(labelsSource, pdfBundle) {
+  return bustProfAssets({
+    'index.html': profPageIndexSource(),
+    'app.js': profPageAppSource(),
+    'openings.js': profPageOpeningsSource(),
+    'removed.js': profRemovedSource(),
+    'gesture.js': profGestureSource(),
+    'styles.css': profPageStyleSource(),
+    'labels.js': labelsSource,
+    'layout.js': readFileSync(resolve(here, '../v2/layout.js'), 'utf8'),
+    'steps.js': readFileSync(resolve(here, '../v2/steps.js'), 'utf8'),
+    'pdf.js': pdfBundle,
+  }).files;
 }

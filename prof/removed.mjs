@@ -15,40 +15,6 @@ function liveOpenings(openings, widthMm, heightMm) {
   ));
 }
 
-function clipPolygon(points, x0, y0, x1, y1) {
-  const hitX = (a, b, x) => {
-    const t = (x - a[0]) / ((b[0] - a[0]) || 1e-12);
-    return [x, a[1] + (b[1] - a[1]) * t];
-  };
-  const hitY = (a, b, y) => {
-    const t = (y - a[1]) / ((b[1] - a[1]) || 1e-12);
-    return [a[0] + (b[0] - a[0]) * t, y];
-  };
-  const clip = (poly, inside, cross) => {
-    if (!poly.length) return [];
-    const out = [];
-    for (let index = 0; index < poly.length; index += 1) {
-      const current = poly[index];
-      const next = poly[(index + 1) % poly.length];
-      const inCurrent = inside(current);
-      const inNext = inside(next);
-      if (inCurrent && inNext) out.push(next);
-      else if (inCurrent && !inNext) out.push(cross(current, next));
-      else if (!inCurrent && inNext) {
-        out.push(cross(current, next));
-        out.push(next);
-      }
-    }
-    return out;
-  };
-  let poly = points;
-  poly = clip(poly, (point) => point[0] >= x0 - 1e-6, (a, b) => hitX(a, b, x0));
-  poly = clip(poly, (point) => point[0] <= x1 + 1e-6, (a, b) => hitX(a, b, x1));
-  poly = clip(poly, (point) => point[1] >= y0 - 1e-6, (a, b) => hitY(a, b, y0));
-  poly = clip(poly, (point) => point[1] <= y1 + 1e-6, (a, b) => hitY(a, b, y1));
-  return poly;
-}
-
 const KEY = /^-?\d+:-?\d+$/;
 
 export function panelKey(panel) {
@@ -121,14 +87,9 @@ export function pointInPolygon(x, y, points) {
   return inside;
 }
 
-export function panelOutline(panel, widthMm, heightMm) {
-  return clipPolygon(
-    outlineOf(panel.orientation).map(([lx, ly]) => [panel.x + lx, panel.y + ly]),
-    0,
-    0,
-    widthMm,
-    heightMm,
-  );
+/** Drawn panel contour, including the part that sticks out past the red wall line. */
+export function panelOutline(panel) {
+  return outlineOf(panel.orientation).map(([lx, ly]) => [panel.x + lx, panel.y + ly]);
 }
 
 /**
@@ -137,7 +98,7 @@ export function panelOutline(panel, widthMm, heightMm) {
  */
 export function clearedOutlines(panels, widthMm, heightMm) {
   const polygons = (Array.isArray(panels) ? panels : [])
-    .map((panel) => panelOutline(panel, widthMm, heightMm))
+    .map((panel) => panelOutline(panel))
     .filter((points) => points.length >= 3);
   return unionPolygons(polygons);
 }
@@ -245,11 +206,11 @@ function simplify(points) {
 }
 
 /**
- * Topmost panel under a point on the wall. Openings are ignored so a tap
- * inside a cutout does not remove the panel that was cut around it.
+ * Topmost panel under a point, including the drawn part past the red wall
+ * line. Openings are ignored so a tap inside a cutout does not remove the
+ * panel that was cut around it.
  */
 export function hitPanel(panels, x, y, widthMm, heightMm, openings) {
-  if (!(x >= 0 && y >= 0 && x <= widthMm && y <= heightMm)) return null;
   const holes = liveOpenings(openings, widthMm, heightMm);
   if (holes.some((hole) => (
     x >= hole.xMm && x <= hole.xMm + hole.widthMm && y >= hole.yMm && y <= hole.yMm + hole.heightMm
@@ -257,8 +218,26 @@ export function hitPanel(panels, x, y, widthMm, heightMm, openings) {
   const list = Array.isArray(panels) ? panels : [];
   for (let index = list.length - 1; index >= 0; index -= 1) {
     const panel = list[index];
-    const outline = panelOutline(panel, widthMm, heightMm);
-    if (outline.length >= 3 && pointInPolygon(x, y, outline)) return panel;
+    const outline = panelOutline(panel);
+    if (outline.length >= 3 && hitsOutline(x, y, outline)) return panel;
   }
   return null;
+}
+
+/** Fill or the drawn stroke, including a point that lands on a course edge. */
+function hitsOutline(x, y, points) {
+  if (pointInPolygon(x, y, points)) return true;
+  const slop = 8;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+    if (distanceToSegment(x, y, points[j][0], points[j][1], points[i][0], points[i][1]) <= slop) return true;
+  }
+  return false;
+}
+
+function distanceToSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length = dx * dx + dy * dy;
+  const t = length ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
