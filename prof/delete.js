@@ -2,9 +2,7 @@ function wallPanels(row) {
   return row.placedPanels || row.layout.panels;
 }
 
-function deleteBar() {
-  const board = document.createElement('section');
-  board.className = 'delete-board';
+function deleteModeButton() {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'text-btn delete-toggle';
@@ -14,12 +12,16 @@ function deleteBar() {
   button.addEventListener('click', () => {
     setDeleteMode(!deleteMode);
   });
+  return button;
+}
+
+function deleteHint() {
   const hint = document.createElement('p');
   hint.className = 'delete-hint';
-  hint.hidden = !deleteMode;
+  hint.dataset.on = deleteMode ? '1' : '0';
+  hint.setAttribute('aria-hidden', String(!deleteMode));
   hint.textContent = 'Нажмите на панель, чтобы убрать её или вернуть обратно';
-  board.append(button, hint);
-  return board;
+  return hint;
 }
 
 function restorePanelsButton(wall) {
@@ -27,11 +29,17 @@ function restorePanelsButton(wall) {
   button.type = 'button';
   button.className = 'text-btn restore-panels';
   button.dataset.restorePanels = '1';
-  button.hidden = true;
+  button.dataset.empty = '1';
+  button.disabled = true;
+  button.tabIndex = -1;
+  button.setAttribute('aria-hidden', 'true');
+  button.textContent = 'Вернуть панели (0)';
   button.addEventListener('click', () => {
-    wall.removedPanels = [];
-    refresh();
-    saveNow();
+    keepScroll(() => {
+      wall.removedPanels = [];
+      refresh();
+      saveNow();
+    });
   });
   return button;
 }
@@ -53,13 +61,13 @@ function drawRemovedGhosts(svg, row) {
   if (!deleteMode || !svg.isConnected || !row || row.layout?.overflow) return;
   const gone = wallPanels(row).filter((panel) => isRemoved(row.wall, panel));
   for (const panel of gone) {
-    const points = panelOutline(panel, row.widthMm, row.heightMm);
+    const points = panelOutline(panel);
     if (points.length < 3) continue;
     svgEl('polygon', {
       points: points.map(([x, y]) => `${x},${-y}`).join(' '),
       fill: 'rgba(255, 255, 255, 0.72)',
-      stroke: '#1a1a1a',
-      'stroke-width': 1.7,
+      stroke: '#dc2626',
+      'stroke-width': 2.4,
       'stroke-dasharray': '8 5',
       'stroke-linejoin': 'miter',
       'vector-effect': 'non-scaling-stroke',
@@ -75,7 +83,11 @@ function syncRemovedUi(row) {
   const button = article.querySelector('[data-restore-panels]');
   if (!button) return;
   const count = row.removedCount || 0;
-  button.hidden = count < 1;
+  const empty = count < 1;
+  button.dataset.empty = empty ? '1' : '0';
+  button.disabled = empty;
+  button.tabIndex = empty ? -1 : 0;
+  button.setAttribute('aria-hidden', String(empty));
   button.textContent = `Вернуть панели (${count})`;
 }
 
@@ -85,20 +97,43 @@ fillCard = function (row) {
   syncRemovedUi(row);
 };
 
+let freezeCanvas = false;
+
+const sizeCanvasBuiltin = sizeCanvas;
+sizeCanvas = function (wrap) {
+  if (freezeCanvas && wrap.style.height) return;
+  if (window.innerWidth < 760 && !wrap.closest('.wall.fullscreen')) {
+    const tools = wrap.parentElement?.querySelector('.tools');
+    const toolsH = tools ? tools.offsetHeight : 96;
+    const available = window.innerHeight - toolsH - 24;
+    wrap.style.height = `${Math.round(Math.max(200, available))}px`;
+    return;
+  }
+  sizeCanvasBuiltin(wrap);
+};
+
 function keepScroll(run) {
   const x = window.scrollX;
   const y = window.scrollY;
+  freezeCanvas = true;
   run();
+  freezeCanvas = false;
   window.scrollTo({ top: y, left: x, behavior: 'instant' });
+  requestAnimationFrame(() => {
+    window.scrollTo({ top: y, left: x, behavior: 'instant' });
+  });
 }
 
 function setDeleteMode(on) {
   keepScroll(() => {
     deleteMode = Boolean(on);
-    const button = document.querySelector('.delete-toggle');
-    if (button) button.setAttribute('aria-pressed', String(deleteMode));
-    const hint = document.querySelector('.delete-hint');
-    if (hint) hint.hidden = !deleteMode;
+    for (const button of document.querySelectorAll('.delete-toggle')) {
+      button.setAttribute('aria-pressed', String(deleteMode));
+    }
+    for (const hint of document.querySelectorAll('.delete-hint')) {
+      hint.dataset.on = deleteMode ? '1' : '0';
+      hint.setAttribute('aria-hidden', String(!deleteMode));
+    }
     for (const svg of wallsEl.querySelectorAll('svg.drawing')) {
       svg.classList.toggle('delete-mode', deleteMode);
     }
@@ -117,15 +152,20 @@ let deleteGesture = null;
 function bindDeleteMode(svg, wall) {
   if (svg.dataset.deleteBound === '1') return;
   svg.dataset.deleteBound = '1';
+  svg.setAttribute('draggable', 'false');
+  svg.style.userSelect = 'none';
+  svg.style.touchAction = 'none';
   svg.addEventListener('mousedown', (event) => {
     if (!deleteMode || event.button !== 0) return;
     event.preventDefault();
+    if (document.activeElement === svg) svg.blur();
   });
   svg.addEventListener('pointerdown', (event) => {
     if (!deleteMode) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (document.activeElement === svg) svg.blur();
     deletePointers.set(event.pointerId, {
       x: event.clientX,
       y: event.clientY,
@@ -234,21 +274,23 @@ function moveDeleteGesture(svg, wall) {
 }
 
 function togglePanelAt(svg, wall, clientX, clientY) {
-  const row = lastRows.find((item) => item.wall === wall);
-  if (!row || row.layout.overflow) return;
-  const world = clientToWorld(svg, wall, clientX, clientY);
-  const panel = hitPanel(
-    wallPanels(row),
-    world.x,
-    world.y,
-    row.widthMm,
-    row.heightMm,
-    wall.openings || [],
-  );
-  if (!panel) return;
-  wall.removedPanels = toggleRemovedPanel(wall.removedPanels, panelKey(panel));
-  refresh();
-  saveNow();
+  keepScroll(() => {
+    const row = lastRows.find((item) => item.wall === wall);
+    if (!row || row.layout.overflow) return;
+    const world = clientToWorld(svg, wall, clientX, clientY);
+    const panel = hitPanel(
+      wallPanels(row),
+      world.x,
+      world.y,
+      row.widthMm,
+      row.heightMm,
+      wall.openings || [],
+    );
+    if (!panel) return;
+    wall.removedPanels = toggleRemovedPanel(wall.removedPanels, panelKey(panel));
+    refresh();
+    saveNow();
+  });
 }
 
 const bindDragBuiltin = bindDrag;

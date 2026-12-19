@@ -7,10 +7,11 @@ import {
   clearedOutlines,
   hitPanel,
   panelKey,
+  panelOutline,
   pointInPolygon,
   toggleRemovedPanel,
 } from './removed.mjs';
-import { profPageAppSource, profPageIndexSource, profPageOpeningsSource } from './page.mjs';
+import { bustProfAssets, profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profPublishedFiles } from './page.mjs';
 import { shouldToggleDeletedPanel } from './gesture.mjs';
 import { profAppSource } from './patch.mjs';
 
@@ -62,6 +63,51 @@ test('a tap on a panel hits that panel, and a tap inside a cutout hits none', ()
   assert.equal(hitPanel(layout.panels, 2600, 1600, 10_000, 3000, [cutout]), null);
 });
 
+function outlineBox(panel) {
+  const points = panelOutline(panel);
+  return {
+    minX: Math.min(...points.map((point) => point[0])),
+    maxX: Math.max(...points.map((point) => point[0])),
+    minY: Math.min(...points.map((point) => point[1])),
+    maxY: Math.max(...points.map((point) => point[1])),
+  };
+}
+
+function pointOutside(panel, outside) {
+  const box = outlineBox(panel);
+  for (let y = box.minY + 2; y <= box.maxY - 2; y += 8) {
+    for (let x = box.minX + 2; x <= box.maxX - 2; x += 8) {
+      if (outside(x, y) && pointInPolygon(x, y, panelOutline(panel))) return [x, y];
+    }
+  }
+  return null;
+}
+
+test('a tap on the part of an edge panel past the wall still hits that panel', () => {
+  const widthMm = 10_000;
+  const heightMm = 3000;
+  const layout = layoutWall(widthMm, heightMm, -125, -200);
+  const top = layout.panels.find((panel) => outlineBox(panel).maxY > heightMm && outlineBox(panel).minY < heightMm);
+  const bottom = layout.panels.find((panel) => outlineBox(panel).minY < 0 && outlineBox(panel).maxY > 0);
+  const left = layout.panels.find((panel) => outlineBox(panel).minX < 0 && outlineBox(panel).maxX > 0);
+  const right = layout.panels.find((panel) => outlineBox(panel).maxX > widthMm && outlineBox(panel).minX < widthMm);
+  const cases = [
+    [top, (x, y) => y > heightMm],
+    [bottom, (x, y) => y < 0],
+    [left, (x, y) => x < 0],
+    [right, (x, y) => x > widthMm],
+  ];
+  for (const [panel, outside] of cases) {
+    assert.ok(panel);
+    const point = pointOutside(panel, outside);
+    assert.ok(point, panelKey(panel));
+    assert.equal(panelKey(hitPanel(layout.panels, point[0], point[1], widthMm, heightMm, [])), panelKey(panel));
+    assert.equal(panelKey(hitPanel(layout.panels, point[0], point[1] - 0.2, widthMm, heightMm, [])), panelKey(panel));
+    const cleared = clearedOutlines([panel], widthMm, heightMm);
+    assert.equal(cleared.some((outline) => pointInPolygon(point[0], point[1], outline)), true);
+  }
+});
+
 test('the published prof page stores removals and calls openings cutouts', () => {
   const app = profPageAppSource();
   const legacy = profAppSource();
@@ -89,6 +135,28 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(app, /shouldToggleDeletedPanel/);
   assert.match(app, /behavior: 'instant'/);
   assert.doesNotMatch(app, /deleteGesture\.mode = 'sheets'/);
+  assert.doesNotMatch(app, /deleteBar\(/);
+  assert.match(app, /actions\.append\(stepControl\(wall\), deleteModeButton\(\), resetButton\(wall\)/);
+  assert.match(app, /tools\.append\(arrows, actions, deleteHint\(\), restorePanelsButton\(wall\)\)/);
+  assert.match(app, /draggable', 'false'/);
+  assert.match(app, /stroke: '#dc2626'/);
+  assert.match(app, /keepScroll\(\(\) => \{\n    const row = lastRows\.find/);
+  assert.match(app, /if \(freezeCanvas && wrap\.style\.height\) return;/);
+  assert.match(app, /event\.preventDefault\(\);\n    event\.stopImmediatePropagation\(\);/);
+  assert.match(profPageStyleSource(), /background: var\(--ink\)/);
+  assert.match(profPageStyleSource(), /color: #fff/);
+  assert.match(profPageStyleSource(), /overflow-anchor: none/);
+  assert.match(profPageStyleSource(), /\.restore-panels\[data-empty="1"\]/);
+  assert.match(profPageStyleSource(), /\.delete-hint\[data-on="0"\]/);
+  const published = profPublishedFiles('export {}', 'pdf');
+  assert.match(published['index.html'], /href="\.\/styles\.css\?v=[0-9a-f]{8}"/);
+  assert.match(published['index.html'], /src="\.\/app\.js\?v=[0-9a-f]{8}"/);
+  assert.match(published['app.js'], /from '\.\/layout\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['app.js'], /from '\.\/removed\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['app.js'], /from '\.\/gesture\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['removed.js'], /from '\.\/openings\.js\?v=[0-9a-f]{8}'/);
+  const again = bustProfAssets({ 'app.js': "import './layout.js';", 'index.html': '<link href="./styles.css"><script src="./app.js">' });
+  assert.equal(again.version.length, 8);
 });
 
 test('delete mode keeps a slightly shaky mouse click and ignores a longer move', () => {
