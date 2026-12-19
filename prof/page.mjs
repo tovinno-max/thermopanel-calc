@@ -29,9 +29,35 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
   app = once(app, 'const loaded = load();', 'let deleteMode = false;\nconst loaded = load();', 'delete mode');
   app = once(
     app,
+    '  arrows.append(nudgeControl(wall));',
+    '  arrows.append(nudgeControl(wall), stepControl(wall), deleteModeButton(), duplicateWallButton(wall));',
+    'arrows row',
+  );
+  app = once(
+    app,
     '  actions.append(stepControl(wall), resetButton(wall), viewControl(wall, article, svg));',
-    '  actions.append(stepControl(wall), deleteModeButton(), resetButton(wall), viewControl(wall, article, svg));',
-    'delete button',
+    '  actions.append(resetButton(wall), viewControl(wall, article, svg));',
+    'actions row',
+  );
+  app = once(
+    app,
+    `    document.documentElement.classList.add('drag-lock');
+    svg.classList.add('dragging');
+    gesture = null;
+    beginGesture(svg, wall);`,
+    `    if (event.pointerType !== 'mouse') document.documentElement.classList.add('drag-lock');
+    svg.classList.add('dragging');
+    gesture = null;
+    beginGesture(svg, wall);`,
+    'mouse drag lock',
+  );
+  app = once(
+    app,
+    `      { id: 'wall-1', name: 'Стена 1', widthM: 10, heightM: 3, offsetX: DEFAULT_OFFSET_X, offsetY: DEFAULT_OFFSET_Y, step: 10 },
+      { id: 'wall-2', name: 'Стена 2', widthM: 6, heightM: 3, offsetX: DEFAULT_OFFSET_X, offsetY: DEFAULT_OFFSET_Y, step: 10 },`,
+    `      { id: 'wall-1', name: 'Стена 1', widthM: 10, heightM: 3, offsetX: DEFAULT_OFFSET_X, offsetY: DEFAULT_OFFSET_Y, step: 10, openings: [], removedPanels: [] },
+      { id: 'wall-2', name: 'Стена 2', widthM: 6, heightM: 3, offsetX: DEFAULT_OFFSET_X, offsetY: DEFAULT_OFFSET_Y, step: 10, openings: [], removedPanels: [] },`,
+    'fallback walls',
   );
   app = once(
     app,
@@ -109,12 +135,6 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
   );
   app = once(
     app,
-    'size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м`,',
-    'size: `${formatMeters(row.wall.widthM)}×${formatMeters(row.wall.heightM)} м${row.removedCount > 0 ? `, Убрано вручную: ${row.removedCount} шт.` : \'\'}`,',
-    'pdf removed',
-  );
-  app = once(
-    app,
     `  for (const panel of layout.panels) {
     const points = outlineOf(panel.orientation)`,
     `  drawClearedPanels(svg, row);
@@ -127,6 +147,12 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
   app = once(app, 'lines.push(`Проёмы: ${formatArea(row.openingArea)}`);', 'lines.push(`Вырезы: ${formatArea(row.openingArea)}`);', 'copy cutouts');
   app = once(app, "['Площадь проёмов', formatArea(data.openingArea || 0), 'openings']", "['Площадь вырезов', formatArea(data.openingArea || 0), 'openings']", 'stats cutouts');
   app = once(app, 'проёмы ${formatArea(row.openingArea)}', 'вырезы ${formatArea(row.openingArea)}', 'pdf cutouts');
+  app = once(
+    app,
+    '      area: row.openingArea > 0 ? `${formatArea(row.area)}, вырезы ${formatArea(row.openingArea)}` : formatArea(row.area),',
+    '      area: `${row.openingArea > 0 ? `${formatArea(row.area)}, вырезы ${formatArea(row.openingArea)}` : formatArea(row.area)}${row.removedCount > 0 ? `, Убрано вручную: ${row.removedCount} шт.` : \'\'}`,',
+    'pdf removed',
+  );
   app = once(app, 'Проёмы не вычитаются.', 'Вырезы вычитаются из площади.', 'period cutouts');
   app = once(
     app,
@@ -145,7 +171,54 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
     "  buttons.append(openingAddButton(wall, 'cut', 'Добавить вырез'));",
     'cut button',
   );
-  app = once(app, "const preset = kind === 'door' ? DOOR_PRESET : WINDOW_PRESET;", 'const preset = WINDOW_PRESET;', 'cut preset');
+  app = once(
+    app,
+    "const preset = kind === 'door' ? DOOR_PRESET : WINDOW_PRESET;",
+    "const preset = { ...WINDOW_PRESET, kind: 'cut' };",
+    'cut preset',
+  );
+  app = once(
+    app,
+    `  buttons.append(openingAddButton(wall, 'cut', 'Добавить вырез'));
+  const list = document.createElement('div');
+  list.className = 'opening-list';
+  box.append(title, buttons, list);
+  renderOpeningList(wall, list);`,
+    `  const list = document.createElement('div');
+  list.className = 'opening-list';
+  buttons.append(openingAddButton(wall, 'cut', 'Добавить вырез', list));
+  box.append(title, buttons, list);
+  renderOpeningList(wall, list);`,
+    'opening list ref',
+  );
+  app = once(
+    app,
+    'function openingAddButton(wall, kind, text) {',
+    'function openingAddButton(wall, kind, text, list) {',
+    'opening add list',
+  );
+  app = once(
+    app,
+    `    wall.openings = [...(wall.openings || []), { id: crypto.randomUUID(), ...placed }];
+    mount();
+    saveNow();`,
+    `    wall.openings = [...(wall.openings || []), { id: crypto.randomUUID(), ...placed }];
+    renderOpeningList(wall, list || wallOpeningList(wall));
+    refresh();
+    saveNow();`,
+    'opening add refresh',
+  );
+  app = once(
+    app,
+    `    wall.openings = wall.openings.filter((item) => item.id !== opening.id);
+    mount();
+    saveNow();`,
+    `    wall.openings = wall.openings.filter((item) => item.id !== opening.id);
+    renderOpeningList(wall, card.parentElement);
+    refresh();
+    saveNow();`,
+    'opening remove refresh',
+  );
   app = once(app, "empty.textContent = 'Проёмов нет.';", "empty.textContent = 'Вырезов нет.';", 'cut empty');
   app = once(
     app,
@@ -160,7 +233,7 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
   if (app.includes("thermopanel-calc-v2") || app.includes('thermopanel-calc-color')) {
     throw new Error('prof page uses another storage key');
   }
-  return `${app}\n${readFileSync(resolve(here, 'delete.js'), 'utf8')}`;
+  return `${app}\n${profDuplicateBrowserSource()}\n${readFileSync(resolve(here, 'delete.js'), 'utf8')}`;
 }
 
 export function profPageIndexSource() {
@@ -172,18 +245,35 @@ export function profPageIndexSource() {
 
 export function profPageStyleSource() {
   return `${profStyleSource()}
+html { scrollbar-gutter: stable; }
+html.drag-lock,
+html.drag-lock body {
+  overflow: visible;
+  overflow-x: hidden;
+  touch-action: none;
+}
 html, body, .page, .summary, .wall, .stage, .canvas-wrap, .drawing, .tools, .stats {
   overflow-anchor: none;
 }
+.arrows-row { flex-wrap: wrap; }
 .actions-row { flex-wrap: wrap; }
-.delete-toggle { min-height: 44px; }
+.delete-toggle, .duplicate-wall { min-height: 44px; }
+.duplicate-wall:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.wall.fullscreen .duplicate-wall { display: none; }
+.wall.fullscreen .openings,
+.wall.fullscreen .warn { display: none; }
+.wall.fullscreen .tools { flex: none; }
 .delete-toggle[aria-pressed="true"] {
   background: var(--ink);
   color: #fff;
   border-color: var(--ink);
 }
 .delete-hint {
-  flex: 1 0 100%;
+  flex: none;
+  width: 100%;
   margin: 0;
   min-height: 1.35em;
   color: var(--muted);
@@ -199,6 +289,13 @@ html, body, .page, .summary, .wall, .stage, .canvas-wrap, .drawing, .tools, .sta
 .drawing { user-select: none; touch-action: none; }
 .drawing.delete-mode { cursor: pointer; }
 .drawing.delete-mode.dragging { cursor: grabbing; }
+@media (max-width: 759px) {
+  .arrows-row { flex-wrap: wrap; }
+  .arrows-row .nudges { width: 100%; }
+  .arrows-row .step,
+  .arrows-row .delete-toggle,
+  .arrows-row .duplicate-wall { flex: 0 1 auto; max-width: 100%; }
+}
 `;
 }
 
@@ -242,6 +339,30 @@ export function profPageOpeningsSource() {
 
 export function profGestureSource() {
   return readFileSync(resolve(here, 'gesture.mjs'), 'utf8');
+}
+
+export function profDuplicateBrowserSource() {
+  return `${readFileSync(resolve(here, 'duplicate.mjs'), 'utf8').replaceAll('export ', '').replace('const WALL_LIMIT = wallLimit();\n\n', '')}
+function wallOpeningList(wall) {
+  const article = wallsEl.querySelector('[data-id="' + cssEscape(wall.id) + '"]');
+  return article ? article.querySelector('.opening-list') : null;
+}
+
+function duplicateWallButton(wall) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'text-btn duplicate-wall';
+  button.textContent = 'Дублировать стену';
+  button.disabled = !canDuplicateWall(state.walls.length);
+  button.addEventListener('click', () => {
+    if (!canDuplicateWall(state.walls.length)) return;
+    if (!insertWallCopy(state.walls, wall)) return;
+    mount();
+    saveNow();
+  });
+  return button;
+}
+`;
 }
 
 export function profRemovedSource() {
