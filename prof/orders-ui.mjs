@@ -470,8 +470,15 @@ function syncBlock() {
       setStatus('Вставьте ключ GitHub.', true);
       return;
     }
-    persistSync({ token, gistId: currentSync().gistId, lastSyncAt: currentSync().lastSyncAt });
-    await runSync();
+    const previous = currentSync();
+    persistSync({ token, gistId: previous.gistId, lastSyncAt: previous.lastSyncAt });
+    const result = await runSync();
+    if (!result.ok) {
+      persistSync(previous);
+      keyInput.value = token;
+      setStatus(result.error || 'Неверный ключ GitHub. Проверьте токен и подключите снова.', true);
+      return;
+    }
     keyInput.value = currentSync().token;
   });
   const syncNow = textButton('Синхронизировать');
