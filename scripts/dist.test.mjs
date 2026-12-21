@@ -88,6 +88,18 @@ test('the prof page is a separate copy and the root app is unchanged', () => {
   assert.match(readFileSync('dist/prof/openings.js', 'utf8'), /from '\.\/layout\.js(\?v=[0-9a-f]{8})?'/);
   assert.match(readFileSync('dist/prof/orders-ui.js', 'utf8'), /from '\.\/orders\.js\?v=[0-9a-f]{8}'/);
   assert.match(readFileSync('dist/prof/gist.js', 'utf8'), /from '\.\/orders\.js\?v=[0-9a-f]{8}'/);
+  const ordersUi = readFileSync('dist/prof/orders-ui.js', 'utf8');
+  assert.match(ordersUi, /textButton\('Экспорт'\)/);
+  assert.match(ordersUi, /textButton\('Импорт'\)/);
+  assert.doesNotMatch(ordersUi, /Экспорт \.json/);
+  assert.doesNotMatch(ordersUi, /Импорт \.json/);
+  assert.match(ordersUi, /body\.append\(field\('Поиск', search\), listWrap, syncBlock\(\), backup, close\)/);
+  assert.match(ordersUi, /meta\.textContent = formatDateRu\(order\.date\)/);
+  assert.doesNotMatch(ordersUi, /orderSummaryText/);
+  assert.match(readFileSync('dist/prof/styles.css', 'utf8'), /\.orders-list-wrap \{[\s\S]*overflow-y: auto;/);
+  assert.match(readFileSync('dist/prof/styles.css', 'utf8'), /height: 260px;/);
+  assert.match(readFileSync('dist/prof/styles.css', 'utf8'), /max-height: 260px;/);
+  assert.match(readFileSync('dist/prof/styles.css', 'utf8'), /height: 200px;/);
   assert.doesNotMatch(root, /thermopanel-calc-prof/);
   assert.ok(statSync('dist/prof/pdf.js').size > 20_000);
 });

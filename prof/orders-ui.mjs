@@ -15,7 +15,6 @@ import {
   loadStore,
   loadSync,
   localDateISO,
-  orderSummaryText,
   removeOrder,
   saveActiveId,
   saveStore,
@@ -360,12 +359,15 @@ function refreshOrdersList() {
     const card = document.createElement('article');
     card.className = 'order-card';
     card.dataset.id = order.id;
+    const head = document.createElement('div');
+    head.className = 'order-card-head';
     const title = document.createElement('h3');
     title.textContent = order.name;
     const meta = document.createElement('p');
     meta.className = 'order-meta';
-    meta.textContent = `${formatDateRu(order.date)} · ${orderSummaryText(order)}`;
-    card.append(title, meta);
+    meta.textContent = formatDateRu(order.date);
+    head.append(title, meta);
+    card.append(head);
     if (order.id === activeId) {
       const mark = document.createElement('p');
       mark.className = 'order-active-mark';
@@ -521,12 +523,12 @@ export function openOrdersPanel() {
 
   const backup = document.createElement('div');
   backup.className = 'orders-backup';
-  const exportBtn = textButton('Экспорт .json');
+  const exportBtn = textButton('Экспорт');
   exportBtn.id = 'orders-export';
   exportBtn.addEventListener('click', () => {
     downloadJson(exportFileName(), exportOrdersJson(currentStore()));
   });
-  const importBtn = textButton('Импорт .json');
+  const importBtn = textButton('Импорт');
   importBtn.id = 'orders-import';
   const file = document.createElement('input');
   file.type = 'file';
@@ -550,15 +552,20 @@ export function openOrdersPanel() {
   importBtn.addEventListener('click', () => file.click());
   backup.append(exportBtn, importBtn, file);
 
+  const listWrap = document.createElement('div');
+  listWrap.id = 'orders-list-wrap';
+  listWrap.className = 'orders-list-wrap';
   const list = document.createElement('div');
   list.id = 'orders-list';
   list.className = 'orders-list';
+  listWrap.append(list);
 
   const close = textButton('Закрыть');
   close.addEventListener('click', () => closeOverlay('orders-panel'));
 
-  body.append(field('Поиск', search), backup, list, syncBlock(), close);
-  overlay('orders-panel', 'Заказы', body);
+  body.append(field('Поиск', search), listWrap, syncBlock(), backup, close);
+  const wrap = overlay('orders-panel', 'Заказы', body);
+  wrap.querySelector('.prof-dialog')?.classList.add('orders-dialog');
   if (!currentSync().token) {
     lastError = '';
     setStatus('Не подключено');
