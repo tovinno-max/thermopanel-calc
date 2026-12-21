@@ -480,6 +480,14 @@ html, body, .page, .summary, .wall, .stage, .canvas-wrap, .drawing, .tools, .sta
   .prof-dialog.orders-dialog { padding: 12px; }
   .orders-open { width: 100%; }
 }
+@media (max-width: 520px) {
+  .order-card-actions .text-btn {
+    padding: 6px 6px;
+    font-size: 13px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+}
 @media (max-width: 420px) {
   .orders-list-wrap {
     height: 200px;
