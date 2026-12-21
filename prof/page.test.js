@@ -11,7 +11,28 @@ import {
   pointInPolygon,
   toggleRemovedPanel,
 } from './removed.mjs';
-import { bustProfAssets, profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profPublishedFiles } from './page.mjs';
+import { bustProfAssets, profGistSource, profOrdersSource, profOrdersUiSource, profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profPublishedFiles } from './page.mjs';
+import {
+  ACTIVE_KEY,
+  ORDERS_KEY,
+  SYNC_KEY,
+  cloneWalls,
+  createOrder,
+  exportFileName,
+  exportOrdersJson,
+  findOrder,
+  importOrdersJson,
+  loadStore,
+  memoryStorage,
+  mergeOrders,
+  removeOrder,
+  saveActiveId,
+  saveStore,
+  saveSync,
+  searchOrders,
+  upsertOrder,
+} from './orders.mjs';
+import { createOrdersGist, findOrdersGist, githubErrorMessage, syncOrders, updateOrdersGist } from './gist.mjs';
 import { WALL_LIMIT, canDuplicateWall, copyWall, duplicateWallName, insertWallCopy, wallLimit } from './duplicate.mjs';
 import { shouldToggleDeletedPanel } from './gesture.mjs';
 import { profAppSource } from './patch.mjs';
@@ -176,7 +197,11 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(published['app.js'], /from '\.\/layout\.js\?v=[0-9a-f]{8}'/);
   assert.match(published['app.js'], /from '\.\/removed\.js\?v=[0-9a-f]{8}'/);
   assert.match(published['app.js'], /from '\.\/gesture\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['app.js'], /from '\.\/orders-ui\.js\?v=[0-9a-f]{8}'/);
   assert.match(published['removed.js'], /from '\.\/openings\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['orders-ui.js'], /from '\.\/orders\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['orders-ui.js'], /from '\.\/gist\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['gist.js'], /from '\.\/orders\.js\?v=[0-9a-f]{8}'/);
   const again = bustProfAssets({ 'app.js': "import './layout.js';", 'index.html': '<link href="./styles.css"><script src="./app.js">' });
   assert.equal(again.version.length, 8);
 });
@@ -235,6 +260,248 @@ test('the summary PDF keeps removed panels off the narrow size column', () => {
   assert.equal(sizeLine.includes('Убрано'), false);
   assert.match(app, /площадь \$\{wall\.area\}|area: `\$\{row\.openingArea > 0/);
   assert.match(app, /Убрано вручную: \$\{row\.removedCount\} шт\./);
+});
+
+test('the prof page saves projects and lists orders instead of copying the summary', () => {
+  const app = profPageAppSource();
+  const html = profPageIndexSource();
+  const ui = profOrdersUiSource();
+  assert.match(app, /copy\.id = 'save-project'/);
+  assert.match(app, /copy\.textContent = 'Сохранить проект'/);
+  assert.match(app, /openSaveProject\(\)/);
+  assert.doesNotMatch(app, /copy-result/);
+  assert.doesNotMatch(app, /Скопировать итог/);
+  assert.match(app, /initOrdersUi\(/);
+  assert.match(html, /id="orders-bar"/);
+  assert.match(html, /Заказы|orders-bar/);
+  assert.match(ui, /Заказы \(\$\{store\.orders\.length\}\)/);
+  assert.match(ui, /Имя клиента \/ объект/);
+  assert.match(ui, /Обновить текущий/);
+  assert.match(ui, /Сохранить как новый/);
+  assert.match(ui, /Экспорт \.json/);
+  assert.match(ui, /Импорт \.json/);
+  assert.match(ui, /Облачная синхронизация \(GitHub\)/);
+  assert.match(ui, /https:\/\/github.com\/settings\/tokens\/new\?scopes=gist&description=thermopanel-prof/);
+  assert.match(profOrdersSource(), /thermopanel-calc-prof-orders/);
+  assert.match(profGistSource(), /public: false/);
+  assert.match(profPageStyleSource(), /\.orders-open \{ min-height: 44px; \}/);
+  assert.match(app, /Скачать PDF/);
+  assert.match(app, /id = 'download-pdf'|pdfButton.id = 'download-pdf'/);
+});
+
+function sampleWalls() {
+  return [
+    {
+      id: 'wall-1',
+      name: 'Стена 1',
+      widthM: 10,
+      heightM: 3,
+      offsetX: -125,
+      offsetY: 0,
+      step: 10,
+      openings: [{ id: 'cut-1', kind: 'cut', widthMm: 1200, heightMm: 1400, xMm: 200, yMm: 900 }],
+      removedPanels: ['0:1'],
+    },
+  ];
+}
+
+function sampleOrder(overrides = {}) {
+  return createOrder({
+    id: 'order-1',
+    name: 'Иванов, дом',
+    date: '2026-12-21',
+    walls: sampleWalls(),
+    stats: { wallsCount: 1, totalPanels: 60, orderPanels: 63, totalArea: 30 },
+    now: '2026-12-21T10:00:00.000Z',
+    ...overrides,
+  });
+}
+
+test('saving, overwriting, opening, deleting and searching orders stays in local storage', () => {
+  const storage = memoryStorage();
+  let store = loadStore(storage);
+  const first = sampleOrder();
+  store = upsertOrder(store, first);
+  saveStore(storage, store);
+  saveActiveId(storage, first.id);
+  assert.equal(storage.getItem(ORDERS_KEY).includes('Иванов, дом'), true);
+  assert.equal(storage.getItem(ACTIVE_KEY), 'order-1');
+
+  const opened = findOrder(loadStore(storage), 'order-1');
+  const walls = cloneWalls(opened.walls);
+  assert.equal(walls[0].offsetX, -125);
+  assert.equal(walls[0].openings[0].xMm, 200);
+  assert.deepEqual(walls[0].removedPanels, ['0:1']);
+  walls[0].widthM = 8;
+  assert.equal(opened.walls[0].widthM, 10);
+
+  const overwritten = sampleOrder({
+    name: 'Иванов, дом',
+    walls: [{ ...sampleWalls()[0], widthM: 8, openings: [], removedPanels: [] }],
+    stats: { wallsCount: 1, totalPanels: 48, orderPanels: 51, totalArea: 24 },
+    now: '2026-12-21T12:00:00.000Z',
+  });
+  store = upsertOrder(loadStore(storage), overwritten);
+  saveStore(storage, store);
+  assert.equal(loadStore(storage).orders.length, 1);
+  assert.equal(findOrder(loadStore(storage), 'order-1').walls[0].widthM, 8);
+  assert.equal(findOrder(loadStore(storage), 'order-1').updatedAt, '2026-12-21T12:00:00.000Z');
+
+  const second = sampleOrder({
+    id: 'order-2',
+    name: 'Петров склад',
+    date: '2026-11-02',
+    now: '2026-12-20T09:00:00.000Z',
+  });
+  store = upsertOrder(loadStore(storage), second);
+  saveStore(storage, store);
+  assert.deepEqual(searchOrders(loadStore(storage).orders, 'иванов').map((order) => order.id), ['order-1']);
+  assert.deepEqual(searchOrders(loadStore(storage).orders, '02.11.2026').map((order) => order.id), ['order-2']);
+  assert.equal(searchOrders(loadStore(storage).orders, 'нет такого').length, 0);
+
+  store = removeOrder(loadStore(storage), 'order-1', '2026-12-21T13:00:00.000Z');
+  saveStore(storage, store);
+  assert.equal(findOrder(loadStore(storage), 'order-1'), null);
+  assert.equal(loadStore(storage).deleted['order-1'], '2026-12-21T13:00:00.000Z');
+  assert.equal(loadStore(storage).orders[0].id, 'order-2');
+});
+
+test('json export and import never include the github token and keep existing orders', () => {
+  const storage = memoryStorage();
+  saveSync(storage, { token: 'ghp_secret_token_value', gistId: 'gist-1', lastSyncAt: '2026-12-21T10:00:00.000Z' });
+  let store = upsertOrder(loadStore(storage), sampleOrder());
+  saveStore(storage, store);
+  const exported = exportOrdersJson(loadStore(storage));
+  assert.equal(exported.includes('ghp_secret_token_value'), false);
+  assert.equal(exported.includes('token'), false);
+  assert.equal(exported.includes(SYNC_KEY), false);
+  assert.equal(exportFileName(new Date(2026, 11, 21)), 'thermopanel-orders-2026-12-21.json');
+
+  const incoming = exportOrdersJson(upsertOrder({ orders: [], deleted: {} }, sampleOrder({
+    id: 'order-2',
+    name: 'Сидоров',
+    now: '2026-12-21T11:00:00.000Z',
+  })));
+  store = importOrdersJson(incoming, loadStore(storage));
+  saveStore(storage, store);
+  assert.equal(loadStore(storage).orders.length, 2);
+  assert.ok(findOrder(loadStore(storage), 'order-1'));
+  assert.ok(findOrder(loadStore(storage), 'order-2'));
+  assert.throws(() => importOrdersJson('{', loadStore(storage)), /повреждён|JSON/);
+  assert.throws(() => importOrdersJson('{"hello":true}', loadStore(storage)), /списка заказов/);
+  assert.equal(storage.getItem(SYNC_KEY).includes('ghp_secret_token_value'), true);
+});
+
+test('mergeOrders keeps the newer copy and does not revive a deleted order', () => {
+  const older = sampleOrder({ now: '2026-12-20T10:00:00.000Z', name: 'Старое имя' });
+  const newer = sampleOrder({ now: '2026-12-21T10:00:00.000Z', name: 'Новое имя' });
+  const mergedNewer = mergeOrders({ orders: [older], deleted: {} }, { orders: [newer], deleted: {} });
+  assert.equal(mergedNewer.orders[0].name, 'Новое имя');
+
+  const localDeleted = mergeOrders(
+    { orders: [], deleted: { 'order-1': '2026-12-21T12:00:00.000Z' } },
+    { orders: [newer], deleted: {} },
+  );
+  assert.equal(localDeleted.orders.length, 0);
+  assert.equal(localDeleted.deleted['order-1'], '2026-12-21T12:00:00.000Z');
+
+  const revived = mergeOrders(
+    { orders: [sampleOrder({ now: '2026-12-21T13:00:00.000Z', name: 'Снова сохранён' })], deleted: {} },
+    { orders: [], deleted: { 'order-1': '2026-12-21T12:00:00.000Z' } },
+  );
+  assert.equal(revived.orders[0].name, 'Снова сохранён');
+  assert.equal(revived.deleted['order-1'], undefined);
+
+  const again = mergeOrders(localDeleted, { orders: [newer], deleted: {} });
+  assert.deepEqual(again, localDeleted);
+});
+
+function jsonResponse(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async text() {
+      return typeof body === 'string' ? body : JSON.stringify(body);
+    },
+  };
+}
+
+test('the gist client finds, creates a private gist, patches and reports 401', async () => {
+  const calls = [];
+  const remoteStore = { version: 1, orders: [sampleOrder()], deleted: {} };
+  const fetchFind = async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', body: options.body, headers: options.headers });
+    if (String(url).includes('/gists?per_page=100')) {
+      return jsonResponse(200, [{ id: 'gist-9', files: { 'thermopanel-prof-orders.json': { filename: 'thermopanel-prof-orders.json' } } }]);
+    }
+    if (String(url).endsWith('/gists/gist-9') && (options.method || 'GET') === 'GET') {
+      return jsonResponse(200, {
+        id: 'gist-9',
+        files: { 'thermopanel-prof-orders.json': { content: exportOrdersJson(remoteStore), truncated: false } },
+      });
+    }
+    if (String(url).endsWith('/gists/gist-9') && options.method === 'PATCH') {
+      return jsonResponse(200, { id: 'gist-9' });
+    }
+    return jsonResponse(500, { message: 'unexpected' });
+  };
+
+  const found = await findOrdersGist('token-1', fetchFind);
+  assert.equal(found.id, 'gist-9');
+
+  const synced = await syncOrders({
+    token: 'token-1',
+    gistId: '',
+    localStore: upsertOrder(remoteStore, sampleOrder({
+      id: 'order-2',
+      name: 'Новый',
+      now: '2026-12-21T14:00:00.000Z',
+    })),
+    fetchImpl: fetchFind,
+    now: () => '2026-12-21T15:00:00.000Z',
+  });
+  assert.equal(synced.gistId, 'gist-9');
+  assert.equal(synced.store.orders.length, 2);
+  assert.equal(calls.some((call) => call.method === 'PATCH' && String(call.url).endsWith('/gists/gist-9')), true);
+  const patch = calls.find((call) => call.method === 'PATCH');
+  assert.equal(patch.body.includes('token-1'), false);
+  assert.equal(patch.body.includes('thermopanel-prof-orders.json'), true);
+
+  const created = [];
+  const fetchCreate = async (url, options = {}) => {
+    created.push({ url, method: options.method || 'GET', body: options.body });
+    if (String(url).includes('/gists?per_page=100')) return jsonResponse(200, []);
+    if (String(url).endsWith('/gists') && options.method === 'POST') {
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.public, false);
+      assert.equal(payload.description, 'Термопанели /prof/ — заказы');
+      assert.ok(payload.files['thermopanel-prof-orders.json']);
+      return jsonResponse(201, { id: 'gist-new' });
+    }
+    return jsonResponse(500, {});
+  };
+  const made = await createOrdersGist('token-1', exportOrdersJson(remoteStore), fetchCreate);
+  assert.equal(made.id, 'gist-new');
+  const firstSync = await syncOrders({
+    token: 'token-1',
+    localStore: remoteStore,
+    fetchImpl: fetchCreate,
+    now: () => '2026-12-21T15:00:00.000Z',
+  });
+  assert.equal(firstSync.gistId, 'gist-new');
+
+  const fetchPatch = async (url, options = {}) => {
+    if (options.method === 'PATCH') return jsonResponse(200, { id: 'gist-9' });
+    return jsonResponse(500, {});
+  };
+  const patched = await updateOrdersGist('token-1', 'gist-9', exportOrdersJson(remoteStore), fetchPatch);
+  assert.equal(patched.id, 'gist-9');
+
+  const fetch401 = async () => jsonResponse(401, { message: 'Bad credentials' });
+  await assert.rejects(() => findOrdersGist('bad', fetch401), /Неверный ключ/);
+  assert.equal(githubErrorMessage(401), 'Неверный ключ GitHub. Проверьте токен и подключите снова.');
+  assert.match(githubErrorMessage(403), /gist/);
+  assert.match(githubErrorMessage(404), /удалён/);
 });
 
 test('delete mode keeps a slightly shaky mouse click and ignores a longer move', () => {

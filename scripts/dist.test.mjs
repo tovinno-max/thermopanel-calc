@@ -79,7 +79,15 @@ test('the prof page is a separate copy and the root app is unchanged', () => {
   assert.match(prof, /thermopanel-calc-prof/);
   assert.doesNotMatch(prof, /thermopanel-calc-v2/);
   assert.match(prof, /applyOpenings/);
+  assert.match(prof, /Сохранить проект/);
+  assert.match(prof, /orders-ui\.js/);
+  assert.doesNotMatch(prof, /Скопировать итог/);
+  assert.match(html, /id="orders-bar"/);
+  assert.match(html, /href="\.\/styles\.css\?v=[0-9a-f]{8}"/);
+  assert.match(html, /src="\.\/app\.js\?v=[0-9a-f]{8}"/);
   assert.match(readFileSync('dist/prof/openings.js', 'utf8'), /from '\.\/layout\.js(\?v=[0-9a-f]{8})?'/);
+  assert.match(readFileSync('dist/prof/orders-ui.js', 'utf8'), /from '\.\/orders\.js\?v=[0-9a-f]{8}'/);
+  assert.match(readFileSync('dist/prof/gist.js', 'utf8'), /from '\.\/orders\.js\?v=[0-9a-f]{8}'/);
   assert.doesNotMatch(root, /thermopanel-calc-prof/);
   assert.ok(statSync('dist/prof/pdf.js').size > 20_000);
 });
