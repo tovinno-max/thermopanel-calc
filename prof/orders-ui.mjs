@@ -559,6 +559,10 @@ export function openOrdersPanel() {
 
   body.append(field('Поиск', search), backup, list, syncBlock(), close);
   overlay('orders-panel', 'Заказы', body);
+  if (!currentSync().token) {
+    lastError = '';
+    setStatus('Не подключено');
+  }
   refreshOrdersList();
 }
 
