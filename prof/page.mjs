@@ -23,10 +23,14 @@ export function profPageAppSource() {
     "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
     `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
 import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';
-import { shouldToggleDeletedPanel } from './gesture.js';`,
+import { shouldToggleDeletedPanel } from './gesture.js';
+import { initOrdersUi, openSaveProject } from './orders-ui.js';`,
     'imports',
   );
   app = once(app, 'const loaded = load();', 'let deleteMode = false;\nconst loaded = load();', 'delete mode');
+  app = once(app, "copy.id = 'copy-result';", "copy.id = 'save-project';", 'save button id');
+  app = once(app, "copy.textContent = 'Скопировать итог';", "copy.textContent = 'Сохранить проект';", 'save button text');
+  app = once(app, 'copy.addEventListener(\'click\', () => copySummary(copy));', 'copy.addEventListener(\'click\', () => openSaveProject());', 'save button click');
   app = once(
     app,
     '  arrows.append(nudgeControl(wall));',
@@ -233,14 +237,31 @@ import { shouldToggleDeletedPanel } from './gesture.js';`,
   if (app.includes("thermopanel-calc-v2") || app.includes('thermopanel-calc-color')) {
     throw new Error('prof page uses another storage key');
   }
-  return `${app}\n${profDuplicateBrowserSource()}\n${readFileSync(resolve(here, 'delete.js'), 'utf8')}`;
+  return `${app}\n${profDuplicateBrowserSource()}\n${readFileSync(resolve(here, 'delete.js'), 'utf8')}
+initOrdersUi({
+  getWalls: () => state.walls,
+  setWalls: (walls) => { state.walls = walls; },
+  mount,
+  saveNow,
+  getRows: () => lastRows,
+  parseWall,
+});
+`;
 }
 
 export function profPageIndexSource() {
-  return profIndexSource().replace(
-    'Окна и двери вычитаются из площади. Панель, которая целиком попала в проём, в заказ не входит. Подрезанная по краю проёма входит целиком.',
-    'Вырезы вычитаются из площади. Панель, которая целиком попала в вырез, в заказ не входит. Подрезанная по краю выреза входит целиком.',
-  );
+  return profIndexSource()
+    .replace(
+      'Окна и двери вычитаются из площади. Панель, которая целиком попала в проём, в заказ не входит. Подрезанная по краю проёма входит целиком.',
+      'Вырезы вычитаются из площади. Панель, которая целиком попала в вырез, в заказ не входит. Подрезанная по краю выреза входит целиком.',
+    )
+    .replace(
+      '<h1>Проф версия</h1>',
+      `<div class="top-heading">
+          <h1>Проф версия</h1>
+          <div id="orders-bar" class="orders-bar"></div>
+        </div>`,
+    );
 }
 
 export function profPageStyleSource() {
@@ -295,6 +316,109 @@ html, body, .page, .summary, .wall, .stage, .canvas-wrap, .drawing, .tools, .sta
   .arrows-row .step,
   .arrows-row .delete-toggle,
   .arrows-row .duplicate-wall { flex: 0 1 auto; max-width: 100%; }
+}
+.top-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.orders-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.orders-open { min-height: 44px; }
+.orders-active {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.prof-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px 12px;
+  overflow: auto;
+  background: rgba(28, 28, 28, 0.45);
+}
+.prof-dialog {
+  width: min(640px, 100%);
+  max-width: 100%;
+  margin: 12px 0 24px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+.prof-dialog h2, .prof-dialog h3 { margin: 0 0 10px; }
+.prof-form, .orders-panel, .orders-sync, .order-card { min-width: 0; }
+.prof-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+  min-width: 0;
+}
+.prof-field input, .orders-key-row input, #orders-search {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.prof-note, .order-meta, .orders-sync-hint, .orders-sync-status {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.prof-error, .orders-sync-status[data-error="1"] { color: var(--wall); }
+.prof-dialog-actions, .orders-backup, .orders-sync-actions, .order-card-actions, .orders-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.prof-dialog-actions .text-btn, .orders-backup .text-btn, .orders-sync-actions .text-btn, .order-card-actions .text-btn, .orders-key-row .text-btn {
+  min-height: 44px;
+  flex: 1 1 140px;
+}
+.prof-primary {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.orders-list { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.order-card {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafafa;
+}
+.order-card h3 { margin: 0 0 4px; font-size: 1rem; overflow-wrap: anywhere; }
+.order-active-mark { margin: 0 0 8px; font-weight: 650; }
+.orders-sync {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.orders-sync-hint a { color: var(--dim); overflow-wrap: anywhere; }
+.orders-key-row input { flex: 1 1 180px; }
+@media (max-width: 759px) {
+  .prof-dialog { padding: 12px; }
+  .orders-open { width: 100%; }
 }
 `;
 }
@@ -371,6 +495,21 @@ export function profRemovedSource() {
     .replaceAll("from './openings.mjs'", "from './openings.js'");
 }
 
+export function profOrdersSource() {
+  return readFileSync(resolve(here, 'orders.mjs'), 'utf8');
+}
+
+export function profGistSource() {
+  return readFileSync(resolve(here, 'gist.mjs'), 'utf8')
+    .replaceAll("from './orders.mjs'", "from './orders.js'");
+}
+
+export function profOrdersUiSource() {
+  return readFileSync(resolve(here, 'orders-ui.mjs'), 'utf8')
+    .replaceAll("from './orders.mjs'", "from './orders.js'")
+    .replaceAll("from './gist.mjs'", "from './gist.js'");
+}
+
 export function profPublishedFiles(labelsSource, pdfBundle) {
   return bustProfAssets({
     'index.html': profPageIndexSource(),
@@ -378,6 +517,9 @@ export function profPublishedFiles(labelsSource, pdfBundle) {
     'openings.js': profPageOpeningsSource(),
     'removed.js': profRemovedSource(),
     'gesture.js': profGestureSource(),
+    'orders.js': profOrdersSource(),
+    'gist.js': profGistSource(),
+    'orders-ui.js': profOrdersUiSource(),
     'styles.css': profPageStyleSource(),
     'labels.js': labelsSource,
     'layout.js': readFileSync(resolve(here, '../v2/layout.js'), 'utf8'),
