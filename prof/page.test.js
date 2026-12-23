@@ -11,7 +11,7 @@ import {
   pointInPolygon,
   toggleRemovedPanel,
 } from './removed.mjs';
-import { bustProfAssets, profGistSource, profOrdersSource, profOrdersUiSource, profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profPublishedFiles } from './page.mjs';
+import { bustProfAssets, profGistSource, profOrdersSource, profOrdersUiSource, profPageAppSource, profPageIndexSource, profPageOpeningsSource, profPageStyleSource, profPublishedFiles, profShapesSource } from './page.mjs';
 import {
   ACTIVE_KEY,
   ORDERS_KEY,
@@ -198,6 +198,16 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(published['app.js'], /from '\.\/removed\.js\?v=[0-9a-f]{8}'/);
   assert.match(published['app.js'], /from '\.\/gesture\.js\?v=[0-9a-f]{8}'/);
   assert.match(published['app.js'], /from '\.\/orders-ui\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['app.js'], /from '\.\/shapes\.js\?v=[0-9a-f]{8}'/);
+  assert.match(published['shapes.js'], /from '\.\/layout\.js\?v=[0-9a-f]{8}'/);
+  assert.match(app, /SHAPE_LABELS/);
+  assert.match(app, /shape-switch/);
+  assert.match(profShapesSource(), /Прямоугольник/);
+  assert.match(profShapesSource(), /Фронтон/);
+  assert.match(profShapesSource(), /Скос/);
+  assert.match(profShapesSource(), /Трапеция/);
+  assert.match(profPageStyleSource(), /\.shape-switch \{/);
+  assert.match(profShapesSource(), /clipLayoutToPolygon/);
   assert.match(published['removed.js'], /from '\.\/openings\.js\?v=[0-9a-f]{8}'/);
   assert.match(published['orders-ui.js'], /from '\.\/orders\.js\?v=[0-9a-f]{8}'/);
   assert.match(published['orders-ui.js'], /from '\.\/gist\.js\?v=[0-9a-f]{8}'/);
@@ -217,6 +227,9 @@ test('duplicating a wall copies offsets, cutouts and removed panels with new ids
     step: 5,
     openings: [{ id: 'cut-1', kind: 'cut', widthMm: 1200, heightMm: 1400, xMm: 200, yMm: 900 }],
     removedPanels: ['0:1', '1:2'],
+    shape: 'slope',
+    hLeftM: 4,
+    hRightM: 2,
   };
   let n = 0;
   const copy = copyWall(wall, () => `id-${++n}`);
@@ -233,6 +246,9 @@ test('duplicating a wall copies offsets, cutouts and removed panels with new ids
   assert.notEqual(copy.openings[0].id, wall.openings[0].id);
   assert.equal(copy.openings[0].xMm, 200);
   assert.equal(copy.openings[0].kind, 'cut');
+  assert.equal(copy.shape, 'slope');
+  assert.equal(copy.hLeftM, 4);
+  assert.equal(copy.hRightM, 2);
   copy.openings[0].xMm = 400;
   copy.removedPanels.push('2:0');
   assert.equal(wall.openings[0].xMm, 200);

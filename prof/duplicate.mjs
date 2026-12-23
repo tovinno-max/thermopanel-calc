@@ -31,6 +31,15 @@ export function copyWall(wall, nextId = () => crypto.randomUUID()) {
     step: source.step,
     openings: cloneOpenings(source.openings, nextId),
     removedPanels: [...(source.removedPanels || [])],
+    shape: source.shape || 'rect',
+    hLeftM: source.hLeftM,
+    hRightM: source.hRightM,
+    wBottomM: source.wBottomM,
+    wTopM: source.wTopM,
+    topOffsetM: source.topOffsetM,
+    topOffsetManual: source.topOffsetManual === true,
+    peakOffsetM: source.peakOffsetM,
+    peakOffsetManual: source.peakOffsetManual === true,
   };
 }
 
