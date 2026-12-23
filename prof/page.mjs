@@ -24,7 +24,8 @@ export function profPageAppSource() {
     `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
 import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';
 import { shouldToggleDeletedPanel } from './gesture.js';
-import { initOrdersUi, openSaveProject } from './orders-ui.js';`,
+import { initOrdersUi, openSaveProject } from './orders-ui.js';
+import { SHAPES, SHAPE_LABELS, applyShapeFields, centeredPeakOffsetM, centeredTopOffsetM, clampPeakOffsetM, clipPathPoints, evaluateShapedWall, normalizeWallShape, placeOpeningInWall, pointInOrOnPolygon, shapeDimensionLabels, shapeSizeLabel, shapedOpeningIssues, switchWallShape, wallSpec } from './shapes.js';`,
     'imports',
   );
   app = once(app, 'const loaded = load();', 'let deleteMode = false;\nconst loaded = load();', 'delete mode');
@@ -237,7 +238,7 @@ import { initOrdersUi, openSaveProject } from './orders-ui.js';`,
   if (app.includes("thermopanel-calc-v2") || app.includes('thermopanel-calc-color')) {
     throw new Error('prof page uses another storage key');
   }
-  return `${app}\n${profDuplicateBrowserSource()}\n${readFileSync(resolve(here, 'delete.js'), 'utf8')}
+  return `${app}\n${profDuplicateBrowserSource()}\n${readFileSync(resolve(here, 'delete.js'), 'utf8')}\n${readFileSync(resolve(here, 'shapes-ui.js'), 'utf8')}
 initOrdersUi({
   getWalls: () => state.walls,
   setWalls: (walls) => { state.walls = walls; },
@@ -495,6 +496,57 @@ html, body, .page, .summary, .wall, .stage, .canvas-wrap, .drawing, .tools, .sta
   }
   .order-card-actions .text-btn { flex: 1 1 0; min-width: 0; }
 }
+.fields .shape-switch,
+.fields .shape-dims { grid-column: 1 / -1; }
+.fields.shape-extra {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fields.shape-extra .name,
+.fields.shape-extra .remove { grid-column: 1 / -1; }
+.shape-dims {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.shape-dims .field span { overflow-wrap: anywhere; }
+@media (min-width: 760px) {
+  .fields.shape-extra {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .fields.shape-extra .name,
+  .fields.shape-extra .shape-switch,
+  .fields.shape-extra .shape-dims { grid-column: 1 / -1; }
+  .fields.shape-extra .remove { grid-column: auto; }
+  .shape-dims { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.shape-switch {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+.shape-btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 1px solid #c8c8c8;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.shape-btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+@media (max-width: 520px) {
+  .shape-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shape-btn { font-size: 0.9rem; padding: 8px 6px; }
+}
 `;
 }
 
@@ -585,6 +637,13 @@ export function profOrdersUiSource() {
     .replaceAll("from './gist.mjs'", "from './gist.js'");
 }
 
+export function profShapesSource() {
+  return readFileSync(resolve(here, 'shapes.mjs'), 'utf8')
+    .replaceAll("from '../v2/layout.js'", "from './layout.js'")
+    .replaceAll("from './openings.mjs'", "from './openings.js'")
+    .replaceAll("from './removed.mjs'", "from './removed.js'");
+}
+
 export function profPublishedFiles(labelsSource, pdfBundle) {
   return bustProfAssets({
     'index.html': profPageIndexSource(),
@@ -595,6 +654,7 @@ export function profPublishedFiles(labelsSource, pdfBundle) {
     'orders.js': profOrdersSource(),
     'gist.js': profGistSource(),
     'orders-ui.js': profOrdersUiSource(),
+    'shapes.js': profShapesSource(),
     'styles.css': profPageStyleSource(),
     'labels.js': labelsSource,
     'layout.js': readFileSync(resolve(here, '../v2/layout.js'), 'utf8'),
