@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { layoutWall, panelsWithMargin } from '../v2/layout.js';
+import { layoutWall, outlineOf, panelsWithMargin } from '../v2/layout.js';
 import { applyOpenings } from './openings.mjs';
-import { panelKey } from './removed.mjs';
+import { hitPanel, panelKey, panelOutline, pointInPolygon } from './removed.mjs';
 import { copyWall } from './duplicate.mjs';
 import { cloneWalls } from './orders.mjs';
 import {
@@ -13,6 +13,8 @@ import {
   evaluateShapedWall,
   layoutShapedWall,
   normalizeWallShape,
+  pointInOrOnPolygon,
+  shapeDimensionLabels,
   switchWallShape,
   wallPolygonMm,
   wallSpec,
@@ -304,6 +306,82 @@ test('saving and loading keeps slope, trapezoid and gable fields', () => {
   assert.equal(loaded[2].shape, 'gable');
   assert.equal(loaded[2].peakOffsetM, 2.5);
   assert.equal(evaluateShapedWall(loaded[2]).area, 12);
+});
+
+test('a panel swallowed by a cutout stays out of the count and is listed for drawing', () => {
+  const covered = { id: 'cover', kind: 'cut', widthMm: 1100, heightMm: 700, xMm: 2080, yMm: 560 };
+  const wall = rectWall({ openings: [covered] });
+  const row = evaluateShapedWall(wall);
+  const applied = applyOpenings(layoutWall(10_000, 3000, -125, 0), 10_000, 3000, [covered]);
+  assert.equal(row.layout.total, applied.layout.total);
+  assert.equal(row.excludedPanels.length, 1);
+  assert.equal(row.excludedPanels[0].x, 2125);
+  assert.equal(row.excludedPanels[0].y, 600);
+  assert.equal(row.layout.panels.some((panel) => panel.x === 2125 && panel.y === 600), false);
+  assert.equal(row.order, panelsWithMargin(row.layout.total));
+});
+
+test('removed and swallowed panels stay out of the 5% order on a slope', () => {
+  const covered = { id: 'cover', kind: 'cut', widthMm: 1100, heightMm: 700, xMm: 2080, yMm: 560 };
+  const wall = rectWall({
+    shape: 'slope',
+    widthM: 10,
+    hLeftM: 4,
+    hRightM: 2,
+    heightM: 4,
+    openings: [covered],
+  });
+  const withHole = evaluateShapedWall(wall);
+  assert.ok(withHole.excludedPanels.length >= 1);
+  const kept = withHole.placedPanels.find((panel) => !panel.cut);
+  wall.removedPanels = [panelKey(kept)];
+  const removed = evaluateShapedWall(wall);
+  assert.equal(removed.layout.total, withHole.layout.total - 1);
+  assert.equal(removed.removedCount, 1);
+  assert.equal(removed.order, panelsWithMargin(removed.layout.total));
+  assert.equal(removed.excludedPanels.length, withHole.excludedPanels.length);
+});
+
+test('shape size labels sit outside the full panel overhang', () => {
+  const slope = rectWall({ shape: 'slope', widthM: 10, hLeftM: 4, hRightM: 2, heightM: 4 });
+  const labels = shapeDimensionLabels(slope);
+  assert.ok(labels.some((label) => label.x <= -1000));
+  assert.ok(labels.some((label) => label.x >= 10_000 + 1000));
+  assert.ok(labels.some((label) => label.y <= -600));
+  const gable = rectWall({ shape: 'gable', widthM: 8, heightM: 3, peakOffsetManual: false });
+  const gableLabels = shapeDimensionLabels(gable);
+  assert.ok(gableLabels.some((label) => label.y >= 3000 + 600));
+});
+
+test('a tap on the overhanging part of a slope panel still hits that panel', () => {
+  const wall = rectWall({ shape: 'slope', widthM: 10, hLeftM: 4, hRightM: 2, heightM: 4 });
+  const row = evaluateShapedWall(wall);
+  const polygon = row.polygon;
+  let found = null;
+  for (const panel of row.placedPanels) {
+    const outline = panelOutline(panel);
+    const box = {
+      minX: Math.min(...outline.map((point) => point[0])),
+      maxX: Math.max(...outline.map((point) => point[0])),
+      minY: Math.min(...outline.map((point) => point[1])),
+      maxY: Math.max(...outline.map((point) => point[1])),
+    };
+    for (let y = box.minY + 4; y <= box.maxY - 4 && !found; y += 10) {
+      for (let x = box.minX + 4; x <= box.maxX - 4; x += 10) {
+        if (!pointInOrOnPolygon(x, y, polygon) && pointInPolygon(x, y, outline)) {
+          found = { panel, x, y };
+          break;
+        }
+      }
+    }
+    if (found) break;
+  }
+  assert.ok(found, 'slope needs a panel that sticks out past the red contour');
+  assert.equal(
+    panelKey(hitPanel(row.placedPanels, found.x, found.y, row.widthMm, row.heightMm, [])),
+    panelKey(found.panel),
+  );
+  assert.ok(outlineOf(found.panel.orientation).length >= 3);
 });
 
 test('switching to rectangle keeps a usable width and height', () => {

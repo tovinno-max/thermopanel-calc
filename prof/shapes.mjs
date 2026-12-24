@@ -14,7 +14,7 @@ import {
   panelsWithMargin,
 } from '../v2/layout.js';
 import { applyOpenings, openingIssues } from './openings.mjs';
-import { applyRemovedPanels } from './removed.mjs';
+import { applyRemovedPanels, panelKey } from './removed.mjs';
 
 export const SHAPES = ['rect', 'slope', 'trapezoid', 'gable'];
 export const SHAPE_LABELS = {
@@ -291,33 +291,36 @@ export function shapeDimensionLabels(wall) {
     if (Math.abs(metres - Math.round(metres)) < 1e-6) return `${Math.round(metres)} м`;
     return `${metres.toFixed(2).replace('.', ',')} м`;
   };
+  // Keep size labels outside the full panel overhang, same envelope as a rectangle.
+  const side = 1000 + 240;
+  const vert = 600 + 240;
   if (wall.shape === 'rect') {
-    labels.push({ text: fmt(spec.widthMm), x: spec.widthMm / 2, y: -180, anchor: 'middle' });
-    labels.push({ text: fmt(spec.heightMm), x: spec.widthMm + 180, y: spec.heightMm / 2, anchor: 'start' });
+    labels.push({ text: fmt(spec.widthMm), x: spec.widthMm / 2, y: -vert, anchor: 'middle' });
+    labels.push({ text: fmt(spec.heightMm), x: spec.widthMm + side, y: spec.heightMm / 2, anchor: 'start' });
     return labels;
   }
   if (wall.shape === 'slope') {
     const w = metersToMm(wall.widthM);
     const hL = metersToMm(wall.hLeftM);
     const hR = metersToMm(wall.hRightM);
-    labels.push({ text: fmt(w), x: w / 2, y: -180, anchor: 'middle' });
-    labels.push({ text: `слева ${fmt(hL)}`, x: -160, y: hL / 2, anchor: 'end' });
-    labels.push({ text: `справа ${fmt(hR)}`, x: w + 160, y: hR / 2, anchor: 'start' });
+    labels.push({ text: fmt(w), x: w / 2, y: -vert, anchor: 'middle' });
+    labels.push({ text: `слева ${fmt(hL)}`, x: -side, y: hL / 2, anchor: 'end' });
+    labels.push({ text: `справа ${fmt(hR)}`, x: w + side, y: hR / 2, anchor: 'start' });
     return labels;
   }
   if (wall.shape === 'trapezoid') {
     const bottom = poly[0];
     const right = poly[1];
-    labels.push({ text: `низ ${fmt(metersToMm(wall.wBottomM))}`, x: (bottom[0] + right[0]) / 2, y: -180, anchor: 'middle' });
-    labels.push({ text: `верх ${fmt(metersToMm(wall.wTopM))}`, x: spec.widthMm / 2, y: spec.heightMm + 180, anchor: 'middle' });
-    labels.push({ text: fmt(spec.heightMm), x: spec.widthMm + 180, y: spec.heightMm / 2, anchor: 'start' });
+    labels.push({ text: `низ ${fmt(metersToMm(wall.wBottomM))}`, x: (bottom[0] + right[0]) / 2, y: -vert, anchor: 'middle' });
+    labels.push({ text: `верх ${fmt(metersToMm(wall.wTopM))}`, x: spec.widthMm / 2, y: spec.heightMm + vert, anchor: 'middle' });
+    labels.push({ text: fmt(spec.heightMm), x: spec.widthMm + side, y: spec.heightMm / 2, anchor: 'start' });
     return labels;
   }
   if (wall.shape === 'gable') {
-    labels.push({ text: fmt(metersToMm(wall.widthM)), x: spec.widthMm / 2, y: -180, anchor: 'middle' });
-    labels.push({ text: fmt(metersToMm(wall.heightM)), x: spec.widthMm + 180, y: spec.heightMm / 2, anchor: 'start' });
+    labels.push({ text: fmt(metersToMm(wall.widthM)), x: spec.widthMm / 2, y: -vert, anchor: 'middle' });
+    labels.push({ text: fmt(metersToMm(wall.heightM)), x: spec.widthMm + side, y: spec.heightMm / 2, anchor: 'start' });
     const peak = Math.round(clampPeakOffsetM(wall.peakOffsetM, wall.widthM) * 1000);
-    labels.push({ text: `конёк ${fmt(peak)}`, x: peak, y: spec.heightMm + 180, anchor: 'middle' });
+    labels.push({ text: `конёк ${fmt(peak)}`, x: peak, y: spec.heightMm + vert, anchor: 'middle' });
   }
   return labels;
 }
@@ -694,6 +697,12 @@ export function layoutShapedWall(wall, offsetX = -125, offsetY = 0) {
   return { spec, layout: clipLayoutToPolygon(layout, spec.polygon) };
 }
 
+function droppedPanels(before, after) {
+  if (!before || before.overflow) return [];
+  const kept = new Set((after && Array.isArray(after.panels) ? after.panels : []).map(panelKey));
+  return (before.panels || []).filter((panel) => !kept.has(panelKey(panel)));
+}
+
 export function evaluateShapedWall(wall) {
   normalizeWallShape(wall);
   const spec = wallSpec(wall);
@@ -703,6 +712,7 @@ export function evaluateShapedWall(wall) {
   const applied = applyShapedOpenings(laid.layout, wall, wall.openings || []);
   const openingArea = applied.openingAreaMm2 / 1_000_000;
   const placed = applied.layout;
+  const excludedPanels = placed.overflow ? [] : droppedPanels(laid.layout, placed);
   const removed = applyRemovedPanels(placed, wall.removedPanels);
   return {
     wall,
@@ -713,6 +723,7 @@ export function evaluateShapedWall(wall) {
     openingArea,
     layout: removed.layout,
     placedPanels: placed.overflow ? [] : placed.panels,
+    excludedPanels,
     removedCount: removed.removedCount,
     sliver: applied.sliver,
     order: removed.layout.overflow ? 0 : panelsWithMargin(removed.layout.total),

@@ -25,7 +25,7 @@ export function profPageAppSource() {
 import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';
 import { shouldToggleDeletedPanel } from './gesture.js';
 import { initOrdersUi, openSaveProject } from './orders-ui.js';
-import { SHAPES, SHAPE_LABELS, applyShapeFields, centeredPeakOffsetM, centeredTopOffsetM, clampPeakOffsetM, clipPathPoints, evaluateShapedWall, normalizeWallShape, placeOpeningInWall, pointInOrOnPolygon, shapeDimensionLabels, shapeSizeLabel, shapedOpeningIssues, switchWallShape, wallSpec } from './shapes.js';`,
+import { SHAPES, SHAPE_LABELS, applyShapeFields, centeredPeakOffsetM, centeredTopOffsetM, clampPeakOffsetM, clipPathPoints, evaluateShapedWall, normalizeWallShape, placeOpeningInWall, shapeDimensionLabels, shapeSizeLabel, shapedOpeningIssues, switchWallShape, wallSpec } from './shapes.js';`,
     'imports',
   );
   app = once(app, 'const loaded = load();', 'let deleteMode = false;\nconst loaded = load();', 'delete mode');
