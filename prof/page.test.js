@@ -182,6 +182,15 @@ test('the published prof page stores removals and calls openings cutouts', () =>
   assert.match(profPageStyleSource(), /\.arrows-row \{ flex-wrap: wrap; \}/);
   assert.match(app, /draggable', 'false'/);
   assert.match(app, /stroke: '#dc2626'/);
+  assert.match(app, /excluded-hatch-/);
+  assert.match(app, /patternTransform: 'rotate\(45\)'/);
+  assert.match(app, /data-excluded/);
+  assert.match(app, /drawRemovedGhosts\(svg, row\);\n  drawProfOpenings\(svg, row\);/);
+  assert.doesNotMatch(app, /clipDrawnPanels/);
+  assert.doesNotMatch(app, /clip-path/);
+  assert.match(app, /raiseWallOutline/);
+  assert.match(app, /fitDrawing/);
+  assert.match(app, /clientToWorld = function \(svg, wall, clientX, clientY\)/);
   assert.match(app, /keepScroll\(\(\) => \{\n    const row = lastRows\.find/);
   assert.match(app, /if \(freezeCanvas && wrap\.style\.height\) return;/);
   assert.match(app, /event\.preventDefault\(\);\n    event\.stopImmediatePropagation\(\);/);

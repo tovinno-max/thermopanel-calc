@@ -165,48 +165,111 @@ fillCard = function (row) {
   fillCardBuiltinShape(row);
 };
 
-function ensureClip(svg, row) {
+function raiseWallOutline(svg, row) {
   const spec = row.spec || wallSpec(row.wall);
-  if (!spec.clip || spec.polygon.length < 3) return null;
-  const clipId = `wall-clip-${row.wall.id}`.replace(/[^a-zA-Z0-9_-]/g, '');
-  let defs = svg.querySelector('defs');
-  if (!defs) {
-    defs = svgEl('defs', {}, svg);
-    svg.insertBefore(defs, svg.firstChild);
-  }
-  let clip = defs.querySelector(`#${cssEscape(clipId)}`);
-  if (!clip) {
-    clip = svgEl('clipPath', { id: clipId }, defs);
-    svgEl('polygon', { points: clipPathPoints(spec.polygon) }, clip);
-  }
-  return clipId;
-}
-
-function clipDrawnPanels(svg, clipId) {
-  if (!clipId) return;
-  for (const node of svg.querySelectorAll('polygon')) {
-    const fill = node.getAttribute('fill') || '';
+  if (!spec.ready) return;
+  for (const node of [...svg.querySelectorAll('rect, polygon')]) {
+    if (node.closest('defs') || node.closest('pattern') || node.closest('clipPath')) continue;
     const stroke = node.getAttribute('stroke') || '';
-    const panel = fill === '#f7f7f7' || fill === '#efefef' || fill === 'rgba(255, 255, 255, 0.72)';
-    const ghost = stroke === '#dc2626';
-    if (panel || ghost) node.setAttribute('clip-path', `url(#${clipId})`);
+    if (stroke === '#d40000' || stroke === WALL) node.remove();
   }
-}
-
-function replaceWallOutline(svg, row) {
-  const spec = row.spec || wallSpec(row.wall);
-  if (!spec.clip) return;
-  for (const rect of [...svg.querySelectorAll('rect')]) {
-    if (rect.getAttribute('stroke') === '#d40000' || rect.getAttribute('stroke') === WALL) rect.remove();
+  if (spec.clip && spec.polygon.length >= 3) {
+    svgEl('polygon', {
+      points: clipPathPoints(spec.polygon),
+      fill: 'none',
+      stroke: WALL,
+      'stroke-width': 2.4,
+      'vector-effect': 'non-scaling-stroke',
+    }, svg);
+    return;
   }
-  svgEl('polygon', {
-    points: clipPathPoints(spec.polygon),
+  svgEl('rect', {
+    x: 0,
+    y: -spec.heightMm,
+    width: spec.widthMm,
+    height: spec.heightMm,
     fill: 'none',
     stroke: WALL,
     'stroke-width': 2.4,
     'vector-effect': 'non-scaling-stroke',
   }, svg);
 }
+
+function fitDrawing(svg) {
+  const box = svg.viewBox?.baseVal;
+  if (!box || !(box.width > 0) || !(box.height > 0)) return;
+  let minX = box.x;
+  let minY = box.y;
+  let maxX = box.x + box.width;
+  let maxY = box.y + box.height;
+  const pad = 28;
+  const grow = (x, y) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    minX = Math.min(minX, x - pad);
+    maxX = Math.max(maxX, x + pad);
+    minY = Math.min(minY, y - pad);
+    maxY = Math.max(maxY, y + pad);
+  };
+  for (const node of svg.querySelectorAll('polygon, rect, line, text')) {
+    if (node.closest('defs') || node.closest('pattern') || node.closest('clipPath')) continue;
+    if (node.localName === 'polygon') {
+      const raw = (node.getAttribute('points') || '').trim();
+      if (!raw) continue;
+      for (const pair of raw.split(/\s+/)) {
+        const [x, y] = pair.split(',').map(Number);
+        grow(x, y);
+      }
+      continue;
+    }
+    if (node.localName === 'rect') {
+      if (node.getAttribute('fill') === '#efefef' && !node.getAttribute('stroke')) continue;
+      const x = Number(node.getAttribute('x'));
+      const y = Number(node.getAttribute('y'));
+      const w = Number(node.getAttribute('width'));
+      const h = Number(node.getAttribute('height'));
+      grow(x, y);
+      grow(x + w, y + h);
+      continue;
+    }
+    if (node.localName === 'line') {
+      grow(Number(node.getAttribute('x1')), Number(node.getAttribute('y1')));
+      grow(Number(node.getAttribute('x2')), Number(node.getAttribute('y2')));
+      continue;
+    }
+    const x = Number(node.getAttribute('x'));
+    const y = Number(node.getAttribute('y'));
+    const size = Number(node.getAttribute('font-size')) || 12;
+    const text = node.textContent || '';
+    const width = Math.max(size, text.length * size * 0.62);
+    const anchor = node.getAttribute('text-anchor') || 'start';
+    const left = anchor === 'middle' ? x - width / 2 : anchor === 'end' ? x - width : x;
+    grow(left, y - size);
+    grow(left + width, y + size);
+  }
+  svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+  const background = [...svg.querySelectorAll('rect')].find((node) => (
+    node.getAttribute('fill') === '#efefef' && !node.getAttribute('stroke')
+  ));
+  if (background) {
+    background.setAttribute('x', String(minX));
+    background.setAttribute('y', String(minY));
+    background.setAttribute('width', String(maxX - minX));
+    background.setAttribute('height', String(maxY - minY));
+  }
+}
+
+const clientToWorldBuiltin = clientToWorld;
+clientToWorld = function (svg, wall, clientX, clientY) {
+  const box = svg.getBoundingClientRect();
+  const view = svg.viewBox?.baseVal;
+  if (box.width > 0 && box.height > 0 && view && view.width > 0 && view.height > 0) {
+    return {
+      x: view.x + ((clientX - box.left) / box.width) * view.width,
+      y: -(view.y + ((clientY - box.top) / box.height) * view.height),
+    };
+  }
+  return clientToWorldBuiltin(svg, wall, clientX, clientY);
+};
 
 function drawShapeDimensions(svg, row) {
   const spec = row.spec || wallSpec(row.wall);
@@ -233,10 +296,9 @@ drawLayout = function (svg, row, cssWidth, cssHeight) {
   drawLayoutBuiltinShape(svg, row, cssWidth, cssHeight);
   const spec = row.spec || wallSpec(row.wall);
   if (!spec.ready) return;
-  const clipId = ensureClip(svg, row);
-  clipDrawnPanels(svg, clipId);
-  replaceWallOutline(svg, row);
+  raiseWallOutline(svg, row);
   if (spec.clip) drawShapeDimensions(svg, row);
+  fitDrawing(svg);
 };
 
 const refreshOpeningHintsBuiltin = refreshOpeningHints;
@@ -312,16 +374,6 @@ drawProfOpenings = function (svg, row) {
     }, svg);
     paintLines(svg, cx, cy, [text], fontPx, mmPerPx, '#3d2a6d', 650);
   }
-};
-
-const togglePanelAtBuiltin = togglePanelAt;
-togglePanelAt = function (svg, wall, clientX, clientY) {
-  const spec = wallSpec(wall);
-  if (spec.clip) {
-    const world = clientToWorld(svg, wall, clientX, clientY);
-    if (!pointInOrOnPolygon(world.x, world.y, spec.polygon)) return;
-  }
-  togglePanelAtBuiltin(svg, wall, clientX, clientY);
 };
 
 const pdfModelBuiltin = pdfModel;

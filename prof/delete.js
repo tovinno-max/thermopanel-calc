@@ -44,35 +44,76 @@ function restorePanelsButton(wall) {
   return button;
 }
 
-function drawClearedPanels(svg, row) {
-  if (!row || row.layout?.overflow) return;
-  const gone = wallPanels(row).filter((panel) => isRemoved(row.wall, panel));
-  for (const points of clearedOutlines(gone, row.widthMm, row.heightMm)) {
-    if (points.length < 3) continue;
-    svgEl('polygon', {
-      points: points.map(([x, y]) => `${x},${-y}`).join(' '),
-      fill: '#efefef',
-      stroke: 'none',
-    }, svg);
-  }
+function hatchPatternId(row) {
+  return `excluded-hatch-${String(row?.wall?.id || 'wall').replace(/[^a-zA-Z0-9_-]/g, '')}`;
 }
 
-function drawRemovedGhosts(svg, row) {
-  if (!deleteMode || !svg.isConnected || !row || row.layout?.overflow) return;
-  const gone = wallPanels(row).filter((panel) => isRemoved(row.wall, panel));
-  for (const panel of gone) {
+function ensureHatchPattern(svg, row) {
+  const id = hatchPatternId(row);
+  let defs = svg.querySelector('defs');
+  if (!defs) {
+    defs = svgEl('defs', {}, svg);
+    svg.insertBefore(defs, svg.firstChild);
+  }
+  if (!defs.querySelector(`#${cssEscape(id)}`)) {
+    const pattern = svgEl('pattern', {
+      id,
+      patternUnits: 'userSpaceOnUse',
+      width: 88,
+      height: 88,
+      patternTransform: 'rotate(45)',
+    }, defs);
+    svgEl('rect', {
+      x: 0,
+      y: 0,
+      width: 88,
+      height: 88,
+      fill: '#fff7f7',
+    }, pattern);
+    svgEl('line', {
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 88,
+      stroke: '#dc2626',
+      'stroke-width': 16,
+    }, pattern);
+  }
+  return id;
+}
+
+function excludedDrawPanels(row) {
+  const swallowed = Array.isArray(row?.excludedPanels) ? row.excludedPanels : [];
+  const removed = wallPanels(row).filter((panel) => isRemoved(row.wall, panel));
+  return [...swallowed, ...removed];
+}
+
+function drawExcludedHatch(svg, row) {
+  if (!row || row.layout?.overflow) return;
+  const panels = excludedDrawPanels(row);
+  if (!panels.length) return;
+  const patternId = ensureHatchPattern(svg, row);
+  for (const panel of panels) {
     const points = panelOutline(panel);
     if (points.length < 3) continue;
     svgEl('polygon', {
       points: points.map(([x, y]) => `${x},${-y}`).join(' '),
-      fill: 'rgba(255, 255, 255, 0.72)',
+      fill: `url(#${patternId})`,
       stroke: '#dc2626',
-      'stroke-width': 2.4,
-      'stroke-dasharray': '8 5',
+      'stroke-width': 1.8,
       'stroke-linejoin': 'miter',
       'vector-effect': 'non-scaling-stroke',
+      'data-excluded': '1',
     }, svg);
   }
+}
+
+function drawClearedPanels(svg, row) {
+  if (!row || row.layout?.overflow) return;
+}
+
+function drawRemovedGhosts(svg, row) {
+  drawExcludedHatch(svg, row);
 }
 
 function syncRemovedUi(row) {
