@@ -338,6 +338,25 @@ test('the prof page saves projects and lists orders instead of copying the summa
   assert.match(app, /id = 'download-pdf'|pdfButton.id = 'download-pdf'/);
 });
 
+test('the orders search stays empty and ignores login autofill next to the GitHub token', () => {
+  const ui = profOrdersUiSource();
+  const styles = profPageStyleSource();
+  assert.match(ui, /search\.name = 'orders-search'/);
+  assert.match(ui, /search\.autocomplete = 'off'/);
+  assert.match(ui, /search\.type = 'search'/);
+  assert.match(ui, /search\.readOnly = true/);
+  assert.match(ui, /function resetOrdersSearch/);
+  assert.match(ui, /resetOrdersSearch\(\{ refresh: false \}\)/);
+  assert.match(ui, /resetOrdersSearch\(\);/);
+  assert.match(ui, /keyInput\.name = 'prof-sync-token'/);
+  assert.match(ui, /keyInput\.autocomplete = 'new-password'/);
+  assert.match(ui, /orders-sync-decoy/);
+  assert.match(ui, /body\.autocomplete = 'off'/);
+  assert.match(styles, /\.orders-sync-decoy \{/);
+  assert.match(styles, /#orders-search:-webkit-autofill/);
+  assert.match(styles, /orders-search-autofill/);
+});
+
 function sampleWalls() {
   return [
     {
