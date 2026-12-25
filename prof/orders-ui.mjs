@@ -29,6 +29,7 @@ let bridge = null;
 let syncing = false;
 let lastStatus = '';
 let lastError = '';
+let ordersSearchGuard = 0;
 
 function storage() {
   try {
@@ -81,7 +82,100 @@ function summaryLine(stats) {
 }
 
 function closeOverlay(id) {
+  if (id === 'orders-panel') resetOrdersSearch({ refresh: false });
   document.getElementById(id)?.remove();
+}
+
+function ordersSearchField() {
+  return document.getElementById('orders-search');
+}
+
+function resetOrdersSearch({ refresh = true } = {}) {
+  const search = ordersSearchField();
+  if (!search) return;
+  search.value = '';
+  search.defaultValue = '';
+  if (refresh) refreshOrdersList();
+}
+
+function unlockOrdersSearch(search) {
+  search.readOnly = false;
+}
+
+function markOrdersSearchEdited(search) {
+  search.dataset.edited = '1';
+  unlockOrdersSearch(search);
+}
+
+function sweepOrdersSearchAutofill(search, guard) {
+  if (guard !== ordersSearchGuard) return;
+  if (!search.isConnected) return;
+  if (search.dataset.edited === '1') return;
+  if (document.activeElement === search) return;
+  if (search.value === '') return;
+  search.value = '';
+  refreshOrdersList();
+}
+
+function armOrdersSearch(search) {
+  const guard = ++ordersSearchGuard;
+  search.value = '';
+  search.defaultValue = '';
+  search.readOnly = true;
+  search.dataset.edited = '0';
+  const unlock = () => unlockOrdersSearch(search);
+  const markEdited = () => markOrdersSearchEdited(search);
+  search.addEventListener('pointerdown', unlock);
+  search.addEventListener('focus', unlock);
+  search.addEventListener('keydown', markEdited);
+  search.addEventListener('beforeinput', markEdited);
+  search.addEventListener('paste', markEdited);
+  search.addEventListener('compositionstart', markEdited);
+  search.addEventListener('input', () => {
+    if (search.dataset.edited !== '1' && search.value !== '') {
+      search.value = '';
+    }
+    refreshOrdersList();
+  });
+  search.addEventListener('animationstart', (event) => {
+    if (event.animationName === 'orders-search-autofill') {
+      sweepOrdersSearchAutofill(search, guard);
+    }
+  });
+  for (const delay of [0, 40, 120, 300, 700, 1400]) {
+    window.setTimeout(() => sweepOrdersSearchAutofill(search, guard), delay);
+  }
+}
+
+function hardenOrdersSearch(search) {
+  search.id = 'orders-search';
+  search.type = 'search';
+  search.name = 'orders-search';
+  search.placeholder = 'Поиск по названию или дате';
+  search.autocomplete = 'off';
+  search.setAttribute('autocomplete', 'off');
+  search.setAttribute('autocapitalize', 'off');
+  search.setAttribute('autocorrect', 'off');
+  search.setAttribute('spellcheck', 'false');
+  search.setAttribute('inputmode', 'search');
+  search.setAttribute('enterkeyhint', 'search');
+  search.setAttribute('data-lpignore', 'true');
+  search.setAttribute('data-1p-ignore', 'true');
+  search.setAttribute('data-form-type', 'other');
+  search.value = '';
+  armOrdersSearch(search);
+}
+
+function autofillDecoy(kind) {
+  const input = document.createElement('input');
+  input.type = kind === 'password' ? 'password' : 'text';
+  input.name = kind === 'password' ? 'password' : 'username';
+  input.autocomplete = kind === 'password' ? 'current-password' : 'username';
+  input.tabIndex = -1;
+  input.setAttribute('aria-hidden', 'true');
+  input.setAttribute('data-lpignore', 'true');
+  input.value = '';
+  return input;
 }
 
 function overlay(id, title, body) {
@@ -394,6 +488,7 @@ async function openSavedOrder(id) {
   try {
     applyWalls(order.walls);
     setActive(order.id);
+    resetOrdersSearch({ refresh: false });
     closeOverlay('orders-panel');
   } catch (error) {
     window.alert(error instanceof Error ? error.message : 'Не удалось открыть заказ.');
@@ -447,10 +542,19 @@ function syncBlock() {
 
   const keyRow = document.createElement('div');
   keyRow.className = 'orders-key-row';
+  const decoy = document.createElement('div');
+  decoy.className = 'orders-sync-decoy';
+  decoy.setAttribute('aria-hidden', 'true');
+  decoy.append(autofillDecoy('username'), autofillDecoy('password'));
   const keyInput = document.createElement('input');
   keyInput.id = 'orders-sync-token';
   keyInput.type = 'password';
-  keyInput.autocomplete = 'off';
+  keyInput.name = 'prof-sync-token';
+  keyInput.autocomplete = 'new-password';
+  keyInput.setAttribute('autocomplete', 'new-password');
+  keyInput.setAttribute('data-lpignore', 'true');
+  keyInput.setAttribute('data-1p-ignore', 'true');
+  keyInput.setAttribute('data-form-type', 'other');
   keyInput.placeholder = 'Ключ GitHub';
   keyInput.value = currentSync().token;
   const toggle = textButton('Показать');
@@ -460,7 +564,7 @@ function syncBlock() {
     keyInput.type = hidden ? 'text' : 'password';
     toggle.textContent = hidden ? 'Скрыть' : 'Показать';
   });
-  keyRow.append(keyInput, toggle);
+  keyRow.append(decoy, keyInput, toggle);
 
   const buttons = document.createElement('div');
   buttons.className = 'orders-sync-actions';
@@ -512,14 +616,14 @@ function syncBlock() {
 }
 
 export function openOrdersPanel() {
-  const body = document.createElement('div');
+  const body = document.createElement('form');
   body.className = 'orders-panel';
+  body.autocomplete = 'off';
+  body.setAttribute('autocomplete', 'off');
+  body.addEventListener('submit', (event) => event.preventDefault());
 
   const search = document.createElement('input');
-  search.id = 'orders-search';
-  search.type = 'search';
-  search.placeholder = 'Поиск по названию или дате';
-  search.addEventListener('input', () => refreshOrdersList());
+  hardenOrdersSearch(search);
 
   const backup = document.createElement('div');
   backup.className = 'orders-backup';
@@ -570,7 +674,7 @@ export function openOrdersPanel() {
     lastError = '';
     setStatus('Не подключено');
   }
-  refreshOrdersList();
+  resetOrdersSearch();
 }
 
 function ensureHeaderSlot() {

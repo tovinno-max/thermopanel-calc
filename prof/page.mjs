@@ -421,6 +421,29 @@ html, body, .page, .summary, .wall, .stage, .canvas-wrap, .drawing, .tools, .sta
   min-height: 44px;
   flex: 1 1 140px;
 }
+.orders-sync-decoy {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.orders-sync-decoy input {
+  width: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+@keyframes orders-search-autofill {
+  from { outline-color: currentColor; }
+  to { outline-color: currentColor; }
+}
+#orders-search:-webkit-autofill {
+  animation-name: orders-search-autofill;
+  animation-duration: 0.001s;
+}
 .order-card-actions .text-btn {
   min-height: 36px;
   padding: 4px 10px;
