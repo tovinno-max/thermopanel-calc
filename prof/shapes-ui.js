@@ -340,7 +340,7 @@ drawProfOpenings = function (svg, row) {
     drawProfOpeningsBuiltin(svg, row);
     return;
   }
-  const openings = (row.wall.openings || []).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
+  const openings = (row.wall.openings || []).map(sanitizeOpening).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
   if (!openings.length) return;
   const issues = shapedOpeningIssues(row.wall.openings || [], row.wall);
   const mmPerPx = row.wall.view?.mmPerPx || 8;

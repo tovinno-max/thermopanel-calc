@@ -230,5 +230,6 @@ function Stat({
 function numberValue(raw: string): number {
   if (raw.trim() === '') return 0;
   const value = Number(raw);
-  return Number.isFinite(value) ? value : 0;
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(500, Math.max(0, value));
 }

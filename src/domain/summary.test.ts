@@ -98,4 +98,26 @@ describe('example facade', () => {
     expect(summary.toOrder).toBe(0);
     expect(summary.withoutMargin).toBe(0);
   });
+
+  it('keeps negative, NaN, infinite and huge walls from producing negative area or panels', () => {
+    const summary = summarize(
+      [
+        { id: 'neg', name: 'Минус', widthM: -5, heightM: 3 },
+        { id: 'nan', name: 'NaN', widthM: Number.NaN, heightM: 3 },
+        { id: 'inf', name: 'Inf', widthM: Number.POSITIVE_INFINITY, heightM: 3 },
+        { id: 'huge', name: 'Огромная', widthM: 1e9, heightM: 1e9 },
+        { id: 'zero', name: 'Ноль', widthM: 0, heightM: 3 },
+      ],
+      { ...defaultSettings, method: 'layout' },
+    );
+    for (const wall of summary.walls) {
+      expect(wall.areaM2).toBeGreaterThanOrEqual(0);
+      expect(wall.layoutTotal).toBeGreaterThanOrEqual(0);
+      expect(wall.counted).toBeGreaterThanOrEqual(0);
+      expect(wall.panels.length).toBe(0);
+    }
+    expect(summary.totalAreaM2).toBeGreaterThanOrEqual(0);
+    expect(summary.toOrder).toBe(0);
+    expect(summary.walls.find((wall) => wall.id === 'huge')?.overflow).toBe(true);
+  });
 });

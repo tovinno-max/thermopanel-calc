@@ -21,8 +21,12 @@ export function cloneJson(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+export const MAX_ORDER_WALLS = 30;
+export const MAX_ORDERS = 200;
+export const MAX_IMPORT_CHARS = 1_000_000;
+
 export function cloneWalls(walls) {
-  return cloneJson((Array.isArray(walls) ? walls : []).map((wall) => {
+  return cloneJson((Array.isArray(walls) ? walls : []).slice(0, MAX_ORDER_WALLS).map((wall) => {
     if (!wall || typeof wall !== 'object') return wall;
     const { view, ...rest } = wall;
     return rest;
@@ -119,6 +123,7 @@ export function normalizeStore(value) {
   const orders = [];
   const seen = new Set();
   for (const item of Array.isArray(value.orders) ? value.orders : []) {
+    if (orders.length >= MAX_ORDERS) break;
     const order = parseOrder(item);
     if (!order || seen.has(order.id)) continue;
     seen.add(order.id);
@@ -135,6 +140,9 @@ export function compareOrders(a, b) {
 }
 
 export function parseStoreJson(text) {
+  if (typeof text !== 'string' || text.length > MAX_IMPORT_CHARS) {
+    throw new Error('Файл слишком большой.');
+  }
   let parsed;
   try {
     parsed = JSON.parse(text);

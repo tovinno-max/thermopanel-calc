@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layoutWall, panelsWithMargin } from '../v2/layout.js';
-import { applyOpenings, openingIssues, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.mjs';
+import { applyOpenings, clampOpeningMm, openingIssues, placeOpening, sanitizeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.mjs';
 
 const windowOpening = { id: 'w', kind: 'window', widthMm: 1200, heightMm: 1400, xMm: 2000, yMm: 900 };
 const doorOpening = { id: 'd', kind: 'door', widthMm: 900, heightMm: 2100, xMm: 6000, yMm: 0 };
@@ -71,4 +71,36 @@ test('a new window looks for a free spot and a door starts at the floor', () => 
     3000,
   );
   assert.equal(issues.size, 0);
+});
+
+test('invalid cutout sizes and positions stay finite and cannot explode the layout', () => {
+  assert.equal(clampOpeningMm(-10), 0);
+  assert.equal(clampOpeningMm(Number.NaN), 0);
+  assert.equal(clampOpeningMm(Number.POSITIVE_INFINITY), 0);
+  assert.equal(clampOpeningMm(1e20), 200_000);
+  assert.equal(clampOpeningMm(-1e20, { signed: true }), -200_000);
+  const cleaned = sanitizeOpening({
+    id: 'huge',
+    kind: 'cut',
+    widthMm: 1e20,
+    heightMm: Number.NaN,
+    xMm: -1e20,
+    yMm: Number.POSITIVE_INFINITY,
+  });
+  assert.deepEqual(
+    { widthMm: cleaned.widthMm, heightMm: cleaned.heightMm, xMm: cleaned.xMm, yMm: cleaned.yMm },
+    { widthMm: 200_000, heightMm: 0, xMm: -200_000, yMm: 0 },
+  );
+  const layout = layoutWall(10_000, 3000, -125, 0);
+  const applied = applyOpenings(layout, 10_000, 3000, [{
+    id: 'boom',
+    kind: 'window',
+    widthMm: 1e20,
+    heightMm: 1e20,
+    xMm: 0,
+    yMm: 0,
+  }]);
+  assert.equal(applied.layout.total, layout.total);
+  assert.equal(applied.openingAreaMm2, 0);
+  assert.ok(applied.layout.total >= 0);
 });

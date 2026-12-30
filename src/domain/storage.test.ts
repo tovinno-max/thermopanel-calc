@@ -26,4 +26,20 @@ describe('saved state', () => {
     expect(parsed?.walls).toEqual([]);
     expect(parsed?.settings.usefulAreaM2).toBe(0.52);
   });
+
+  it('drops walls with negative, NaN or huge sizes and keeps markup in the name as text', () => {
+    const parsed = parseState({
+      walls: [
+        { id: 'ok', name: '<img src=x onerror=alert(1)>', widthM: 4, heightM: 3 },
+        { id: 'neg', name: 'Минус', widthM: -2, heightM: 3 },
+        { id: 'nan', name: 'NaN', widthM: Number.NaN, heightM: 3 },
+        { id: 'inf', name: 'Inf', widthM: Number.POSITIVE_INFINITY, heightM: 3 },
+        { id: 'huge', name: 'Много', widthM: 900, heightM: 3 },
+      ],
+      settings: {},
+    });
+    expect(parsed?.walls).toEqual([
+      { id: 'ok', name: '<img src=x onerror=alert(1)>', widthM: 4, heightM: 3 },
+    ]);
+  });
 });
