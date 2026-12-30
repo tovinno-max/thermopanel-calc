@@ -15,8 +15,8 @@ export function colorAppSource() {
   app = once(app, "const STORAGE_KEY = 'thermopanel-calc-prof';", "const STORAGE_KEY = 'thermopanel-calc-color';", 'key');
   app = once(
     app,
-    "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
-    `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
+    "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET, clampOpeningMm, sanitizeOpening } from './openings.js';",
+    `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET, clampOpeningMm, sanitizeOpening } from './openings.js';
 import { brickFaces, clipPolygon, fitOpeningLabel } from './masonry.js';
 import { BRICK_COLORS, JOINT_CHOICES, findColor, jointHex } from './palette.js';
 import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';`,
@@ -143,7 +143,7 @@ const loaded = load();`,
   app = once(
     app,
     `function drawProfOpenings(svg, row) {
-  const openings = (row.wall.openings || []).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
+  const openings = (row.wall.openings || []).map(sanitizeOpening).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
   if (!openings.length) return;
   const issues = openingIssues(row.wall.openings || [], row.widthMm, row.heightMm);
   const mmPerPx = row.wall.view?.mmPerPx || 8;
@@ -179,7 +179,7 @@ const loaded = load();`,
   }
 }`,
     `function drawProfOpenings(svg, row) {
-  const openings = (row.wall.openings || []).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
+  const openings = (row.wall.openings || []).map(sanitizeOpening).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
   if (!openings.length) return;
   const issues = openingIssues(row.wall.openings || [], row.widthMm, row.heightMm);
   const mmPerPx = row.wall.view?.mmPerPx || 8;

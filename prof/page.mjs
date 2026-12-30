@@ -20,8 +20,8 @@ export function profPageAppSource() {
   let app = profAppSource();
   app = once(
     app,
-    "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
-    `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';
+    "import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET, clampOpeningMm, sanitizeOpening } from './openings.js';",
+    `import { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET, clampOpeningMm, sanitizeOpening } from './openings.js';
 import { applyRemovedPanels, clearedOutlines, hitPanel, isRemoved, panelKey, panelOutline, parseRemovedPanels, toggleRemovedPanel } from './removed.js';
 import { shouldToggleDeletedPanel } from './gesture.js';
 import { initOrdersUi, openSaveProject } from './orders-ui.js';

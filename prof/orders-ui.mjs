@@ -314,7 +314,8 @@ async function runSync({ quiet = false, afterLocalSave = false } = {}) {
 
 function applyWalls(walls) {
   const parsed = [];
-  for (const wall of walls) {
+  const list = Array.isArray(walls) ? walls.slice(0, 30) : [];
+  for (const wall of list) {
     const next = bridge.parseWall(wall, true);
     if (next) parsed.push(next);
   }
@@ -643,6 +644,7 @@ export function openOrdersPanel() {
     file.value = '';
     if (!chosen) return;
     try {
+      if (chosen.size > 1_000_000) throw new Error('Файл слишком большой.');
       const text = await chosen.text();
       persistStore(importOrdersJson(text, currentStore()));
       renderHeader();

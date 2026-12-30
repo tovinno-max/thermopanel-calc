@@ -79,7 +79,24 @@ export async function findOrdersGist(token, fetchImpl = fetch) {
   return list.find((gist) => gistHasOrdersFile(gist)) || null;
 }
 
+export function isGithubRawUrl(rawUrl) {
+  try {
+    const url = new URL(String(rawUrl));
+    return url.protocol === 'https:'
+      && (url.hostname === 'gist.githubusercontent.com' || url.hostname === 'gist.github.com');
+  } catch {
+    return false;
+  }
+}
+
+export function safeGistId(gistId) {
+  return typeof gistId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(gistId) ? gistId : '';
+}
+
 async function readRawFile(rawUrl, token, fetchImpl) {
+  if (!isGithubRawUrl(rawUrl)) {
+    throw new GithubSyncError('Не удалось прочитать файл заказов из Gist.', 0);
+  }
   let response;
   try {
     response = await fetchImpl(rawUrl, { headers: authHeaders(token) });
@@ -95,8 +112,9 @@ async function readRawFile(rawUrl, token, fetchImpl) {
 export async function readOrdersGistContent(gist, token, fetchImpl = fetch) {
   let current = gist;
   if (!current?.files?.[GIST_FILE] || current.files[GIST_FILE].truncated || current.files[GIST_FILE].content == null) {
-    if (!current?.id) throw new GithubSyncError('Gist не найден или удалён.', 404);
-    current = await githubRequest(`/gists/${current.id}`, { token, fetchImpl });
+    const id = safeGistId(current?.id);
+    if (!id) throw new GithubSyncError('Gist не найден или удалён.', 404);
+    current = await githubRequest(`/gists/${id}`, { token, fetchImpl });
   }
   const file = current?.files?.[GIST_FILE];
   if (!file) throw new GithubSyncError('В Gist нет файла заказов.', 404);
@@ -122,7 +140,9 @@ export async function createOrdersGist(token, content, fetchImpl = fetch) {
 }
 
 export async function updateOrdersGist(token, gistId, content, fetchImpl = fetch) {
-  return githubRequest(`/gists/${gistId}`, {
+  const id = safeGistId(gistId);
+  if (!id) throw new GithubSyncError('Gist не найден или удалён.', 404);
+  return githubRequest(`/gists/${id}`, {
     token,
     method: 'PATCH',
     fetchImpl,
@@ -137,9 +157,10 @@ export async function updateOrdersGist(token, gistId, content, fetchImpl = fetch
 
 export async function loadRemoteStore(token, gistId, fetchImpl = fetch) {
   let gist = null;
-  if (gistId) {
+  const storedId = safeGistId(gistId);
+  if (storedId) {
     try {
-      gist = await githubRequest(`/gists/${gistId}`, { token, fetchImpl });
+      gist = await githubRequest(`/gists/${storedId}`, { token, fetchImpl });
     } catch (error) {
       if (!(error instanceof GithubSyncError) || error.status !== 404) throw error;
     }

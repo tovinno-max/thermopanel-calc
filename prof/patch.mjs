@@ -14,7 +14,7 @@ export function profAppSource(rootApp = readFileSync(resolve(here, '../v2/app.js
   app = once(
     app,
     "import { SHIFT_STEPS, normalizeShiftStep } from './steps.js';",
-    "import { SHIFT_STEPS, normalizeShiftStep } from './steps.js';\nimport { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET } from './openings.js';",
+    "import { SHIFT_STEPS, normalizeShiftStep } from './steps.js';\nimport { applyOpenings, openingIssues, openingLabel, placeOpening, WINDOW_PRESET, DOOR_PRESET, clampOpeningMm, sanitizeOpening } from './openings.js';",
     'import',
   );
   app = once(app, "const STORAGE_KEY = 'thermopanel-calc-v2';", "const STORAGE_KEY = 'thermopanel-calc-prof';", 'storage');

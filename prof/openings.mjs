@@ -11,10 +11,36 @@ import { TOOTH_MM, courseRectsOf } from '../v2/layout.js';
 export const WINDOW_PRESET = { kind: 'window', widthMm: 1200, heightMm: 1400, yMm: 900 };
 export const DOOR_PRESET = { kind: 'door', widthMm: 900, heightMm: 2100, yMm: 0 };
 
+/** Same 200 m cap as wall sizes. Larger cutouts cannot freeze the drawing. */
+export const MAX_OPENING_MM = 200_000;
+
 const EPS = 1e-6;
 
+export function clampOpeningMm(value, { signed = false } = {}) {
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return 0;
+  const rounded = Math.round(number);
+  if (signed) return Math.min(MAX_OPENING_MM, Math.max(-MAX_OPENING_MM, rounded));
+  return Math.min(MAX_OPENING_MM, Math.max(0, rounded));
+}
+
+export function sanitizeOpening(opening) {
+  if (!opening || typeof opening !== 'object') return opening;
+  return {
+    ...opening,
+    widthMm: clampOpeningMm(opening.widthMm),
+    heightMm: clampOpeningMm(opening.heightMm),
+    xMm: clampOpeningMm(opening.xMm, { signed: true }),
+    yMm: clampOpeningMm(opening.yMm, { signed: true }),
+  };
+}
+
+function sanitizedOpenings(openings) {
+  return (Array.isArray(openings) ? openings : []).map(sanitizeOpening);
+}
+
 export function applyOpenings(layout, widthMm, heightMm, openings) {
-  const active = activeOpenings(openings, widthMm, heightMm);
+  const active = activeOpenings(sanitizedOpenings(openings), widthMm, heightMm);
   const openingAreaMm2 = unionArea(active.map(rectOf));
   if (!active.length || !layout || layout.overflow) {
     return { layout, sliver: 0, excluded: 0, openingAreaMm2 };
@@ -53,7 +79,7 @@ export function applyOpenings(layout, widthMm, heightMm, openings) {
 }
 
 export function openingIssues(openings, widthMm, heightMm) {
-  const list = Array.isArray(openings) ? openings : [];
+  const list = sanitizedOpenings(openings);
   const issues = new Map();
   for (const opening of list) {
     if (!opening) continue;

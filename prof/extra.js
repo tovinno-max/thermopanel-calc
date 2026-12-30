@@ -4,14 +4,13 @@ function parseProfOpenings(value) {
     if (!item || typeof item !== 'object') return null;
     if (item.kind !== 'window' && item.kind !== 'door') return null;
     if (typeof item.id !== 'string' || item.id.length === 0 || item.id.length > 80) return null;
-    const num = (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? raw : 0);
     return {
       id: item.id,
       kind: item.kind,
-      widthMm: num(item.widthMm),
-      heightMm: num(item.heightMm),
-      xMm: num(item.xMm),
-      yMm: num(item.yMm),
+      widthMm: clampOpeningMm(item.widthMm),
+      heightMm: clampOpeningMm(item.heightMm),
+      xMm: clampOpeningMm(item.xMm, { signed: true }),
+      yMm: clampOpeningMm(item.yMm, { signed: true }),
     };
   }).filter(Boolean);
 }
@@ -112,7 +111,10 @@ function openingField(wall, opening, label, key) {
   input.autocomplete = 'off';
   input.value = String(opening[key]);
   input.addEventListener('input', () => {
-    opening[key] = parseMm(input.value);
+    const parsed = parseMm(input.value);
+    opening[key] = key === 'widthMm' || key === 'heightMm'
+      ? clampOpeningMm(parsed)
+      : clampOpeningMm(parsed, { signed: true });
     refresh();
     scheduleSave();
   });
@@ -141,7 +143,7 @@ function refreshOpeningHints(article, wall, widthMm, heightMm) {
 }
 
 function drawProfOpenings(svg, row) {
-  const openings = (row.wall.openings || []).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
+  const openings = (row.wall.openings || []).map(sanitizeOpening).filter((opening) => opening.widthMm > 0 && opening.heightMm > 0);
   if (!openings.length) return;
   const issues = openingIssues(row.wall.openings || [], row.widthMm, row.heightMm);
   const mmPerPx = row.wall.view?.mmPerPx || 8;
